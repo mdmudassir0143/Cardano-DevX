@@ -33,6 +33,15 @@ test-integration:
     @echo '{{BOLD + CYAN}}▶ devnet · integration test · Yaci DevKit{{NORMAL}}'
     @just -f devnet/Justfile test
 
+# --- Gilt apps ---
+# Start the Vite frontend (needs a preprod provider key in frontend/.env).
+frontend:
+    npm --prefix frontend install --no-fund --no-audit --loglevel=error && npm --prefix frontend run dev
+
+# Run the keeper crank (close, fund, refund, settle unrevealed, default).
+crank:
+    just -f off-chain/Justfile crank
+
 # --- Aggregate tasks ---
 build: build-on-chain build-off-chain
     @echo '{{BOLD + GREEN}}✓ Build complete{{NORMAL}}'
