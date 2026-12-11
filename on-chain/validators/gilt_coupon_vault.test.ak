@@ -305,6 +305,27 @@ test graduate_ok_when_repaid() {
   )
 }
 
+test graduate_uses_funded_not_accepted() {
+  // Two of four winners funded: graduation needs due(N) on two lots only.
+  mint_coupon(
+    graduate_tx(
+      coupon_name(id(), lot),
+      due(periods, periods, 2, c(), lot),
+      Locked { funded: 2 },
+    ),
+  )
+}
+
+test graduate_fails_underpaid_by_1_funded() fail {
+  mint_coupon(
+    graduate_tx(
+      coupon_name(id(), lot),
+      due(periods, periods, 2, c(), lot) - 1,
+      Locked { funded: 2 },
+    ),
+  )
+}
+
 test graduate_ok_after_release() {
   mint_coupon(graduate_tx(coupon_name(id(), lot), due_n(), Released))
 }

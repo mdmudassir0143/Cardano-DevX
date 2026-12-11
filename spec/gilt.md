@@ -191,6 +191,9 @@ quantity 1 per claim. Redemption burns it at the vault.
   1200, 2_628_000_000) = 1_000_000`.
 - `due(k) = accepted * coupon * k + (if k == periods then accepted * lot else
   0)`. Example: `due(3, 3, 4, 1_000_000, 100_000_000) = 412_000_000`.
+  Release, TriggerDefault and graduation evaluate `due` with the Collateral's
+  `funded` count in place of `accepted`: unfunded winners were refunded, so
+  the borrower owes nothing on them. The Vault's Repay cap keeps `accepted`.
 - Step `k` (1 ≤ k ≤ `periods`) is due at `start + k * interval_ms`.
 - `fee(lot) = floor(lot * fee_bps / 10_000)`; `penalty(lot) = floor(lot *
   penalty_bps / 10_000)`.
@@ -303,7 +306,7 @@ exactly two names); this is a liveness limit, not a safety one.
 | **Inputs** | A RevealedBid with `Fund`; the loan's Collateral UTxO with `CountFunding`. |
 | **Reference inputs** | Manifest, Settings, Loan state (phase `Settled`). |
 | **Checks** | `wins` holds; `upper_bound ≤ loan_start`. |
-| **Outputs** | `payout` receives ≥ `lot - fee(lot)`, tagged with the bid's outref; `fee_address` receives ≥ `fee(lot)`, tagged. Collateral continues with `Locked { funded + 1 }`. |
+| **Outputs** | `payout` receives ≥ `lot - fee(lot)`, tagged with the bid's outref; `fee_address` receives ≥ `fee(lot)`, tagged. Collateral continues (`CountFunding`) with `Locked { funded + n }` and an unchanged value, where `n ≥ 1` is the number of bid inputs at `m.bid` holding this loan's bid token and spent with `Fund` in the transaction. |
 | **Mint / burn** | Bid token -1. `cip_policy` mints exactly one step-0 certificate (`FundCert`): at the PLB with inline stake = the bid's `owner`, datum `{ start: loan_start, commit: None, cnt_policy: m.coupon_policy, loan_id }`. `FundCert` requires a bid input of this `loan_id` spent with `Fund`. |
 | **Contention** | Every Fund spends the Collateral UTxO. Funding contention occurs only inside the funding window. |
 
@@ -375,14 +378,16 @@ its NFT, address, `loan_id` and `paid`.
 The holder retires a certificate at step `periods`: burn the certificate
 (`Retire`) and mint one coupon with `decode_coupon(cert.loan_id, name) == lot`
 (graduation pays the principal only; step N already paid its `coupon`). The Vault
-reference shows `paid ≥ due(periods)` and Collateral is not `Defaulted`.
-There is no continuation.
+Collateral is `Released`, or `Locked { funded }` with the Vault reference
+showing `paid ≥ due(periods)` computed on `funded` lots (§3.8); a `Defaulted`
+Collateral fails. There is no continuation.
 
 ### 4.14 TriggerDefault
 
 Permissionless. Spends the Collateral UTxO (`Locked { funded }`) with
 `TriggerDefault`. Requires some `k ≤ periods` with `lower_bound ≥ loan_start +
-k * interval_ms + grace_ms` and the Vault reference showing `paid < due(k)`. The
+k * interval_ms + grace_ms` and the Vault reference showing `paid < due(k)`,
+computed on `funded` lots (§3.8). The lower bound must be finite. The
 validator searches `k` from 1 upward; the redeemer carries no data. The
 continuation has phase `Defaulted { live: funded, defaulted_at: lower_bound }`
 and an unchanged value.
@@ -391,17 +396,26 @@ and an unchanged value.
 
 A certificate holder burns one certificate name at any step (`RecoverCert`) and
 the Collateral UTxO is spent with `Recover`. Requires phase `Defaulted { live ≥
-1 }`. The caller receives `share(remaining, live)` of the collateral asset,
-tagged; `live' = live - 1`. When `live == 1` the remainder is paid out and the
+1 }` and exactly one certificate input at the PLB under `m.cip_policy`, whose
+datum `loan_id` is this loan and whose step name is burned (-1), so one
+certificate can never unlock two collaterals. The caller receives
+`share(remaining, live)` of the collateral asset in outputs tagged with the
+Collateral input's outref, at any address: `RecoverCert` requires the holder's
+authorization, so the holder controls the transaction's outputs, and the tag
+still stops one output from paying two inputs. `RecoverCert` also refuses any
+positive mint under `m.coupon_policy` in the same transaction (burns stay
+allowed). `live' = live - 1`, `defaulted_at` is kept and the continuation
+holds exactly `share` less collateral. When `live == 1` the remainder is paid out and the
 continuation keeps the NFT with zero collateral. Coupons already minted stay
 redeemable at the vault, first come first served. The frontend tells holders to
 claim due coupons and redeem them before recovering.
 
 ### 4.16 Release and SweepLeftover
 
-**Release.** Borrower authorized; Vault reference shows `paid ≥ due(periods)`;
-phase `Locked`. The full collateral asset goes to `payout`, tagged; the
-continuation has phase `Released` and min-ADA plus the NFT. This can happen
+**Release.** Borrower authorized; Vault reference shows `paid ≥ due(periods)`
+computed on `funded` lots (§3.8); phase `Locked { funded }`. The full collateral asset goes to `payout`, tagged; the
+continuation has phase `Released` and holds exactly the NFT and the input's
+lovelace. This can happen
 before holders graduate, because the vault already holds everything owed.
 
 **SweepLeftover.** Spends the Vault. Requires Collateral `Defaulted { live: 0 }`
@@ -486,11 +500,13 @@ within `sweep_delay_ms` of maturity (§7).
   to the vault, keeps `paid' ≤ due(periods)` (over-repayment is refused) and adds
   no other assets.
 - **G14: Default only when due.** Default requires some `k ≤ periods` past
-  `loan_start + k * interval_ms + grace_ms` with `paid < due(k)`.
+  `loan_start + k * interval_ms + grace_ms` with `paid < due(k)` (on `funded`
+  lots).
 - **G15: Pro-rata recovery.** Each Recover pays `share(remaining, live)`,
   decrements `live`, burns one certificate, and the last holder receives the
   remainder. No holder can take more than their share.
-- **G16: Release gate.** Collateral is released only when `paid ≥ due(periods)`,
+- **G16: Release gate.** Collateral is released only when `paid ≥ due(periods)`
+  (on `funded` lots),
   the phase is `Locked`, and the borrower is authorized.
 - **G17: Parameter snapshot.** Terms are copied from Settings at creation and
   cannot change; a later Settings update never alters a live loan.

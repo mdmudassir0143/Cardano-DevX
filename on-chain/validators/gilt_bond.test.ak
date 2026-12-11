@@ -534,6 +534,29 @@ test recover_cert_fails_without_holder() fail {
   )
 }
 
+test recover_with_graduation_coupon_fails() fail {
+  // A positive coupon mint (e.g. a graduation coupon) cannot ride along with
+  // a collateral recovery.
+  issue(
+    RecoverCert,
+    Transaction {
+      ..recover_tx(Recover),
+      mint: certs(2, -1) |> merge(coupon_mint(cnt(), 1)),
+    },
+  )
+}
+
+test recover_cert_ok_with_coupon_burn() {
+  // Burning (redeeming) coupons in the same transaction stays allowed.
+  issue(
+    RecoverCert,
+    Transaction {
+      ..recover_tx(Recover),
+      mint: certs(2, -1) |> merge(coupon_mint(cnt(), -1)),
+    },
+  )
+}
+
 // ---------------------------------------------------------------- Transfer
 
 fn transfer_tx(d_out: GiltCertificateDatum) -> Transaction {

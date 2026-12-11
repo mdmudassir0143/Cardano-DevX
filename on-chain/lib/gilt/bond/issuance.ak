@@ -251,6 +251,9 @@ fn validate_recover_cert(
         ],
         holder_authorized(input.output, self),
         collateral_recovers(self, m, d.loan_id),
+        // gilt: no coupon may be minted alongside a recovery (e.g. a
+        // graduation coupon for the burned certificate); burns stay allowed.
+        no_coupon_minted(self, m),
       }
     _ -> False
   }
@@ -424,6 +427,11 @@ fn collateral_recovers(
       }
     },
   )
+}
+
+/// No positive quantity under `m.coupon_policy` in this transaction's mint.
+fn no_coupon_minted(self: Transaction, m: GiltManifest) -> Bool {
+  list.all(dict.values(tokens(self.mint, m.coupon_policy)), fn(q) { q < 0 })
 }
 
 // ------------------------------------------------------ Advance / Retire

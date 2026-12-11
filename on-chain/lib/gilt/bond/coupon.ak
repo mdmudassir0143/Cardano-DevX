@@ -14,8 +14,9 @@
 ////     `loan_start + k_out * interval_ms` and, if the loan defaulted, only for
 ////     steps due at or before `defaulted_at`; or
 ////   * the graduation coupon, worth exactly `lot`, when the step-`periods`
-////     certificate is burned with no continuation, the vault shows
-////     `paid ≥ due(periods)` and the collateral is not `Defaulted`.
+////     certificate is burned with no continuation and the collateral is
+////     `Released`, or `Locked { funded }` with the vault showing
+////     `paid ≥ due(periods)` on `funded` lots (never `Defaulted`).
 //// One coupon (one certificate) per transaction. Burns are always admitted:
 //// the vault ties every payout to the burned, loan-tagged value.
 
@@ -37,7 +38,7 @@ use gilt/math.{decode_coupon, due}
 use gilt/time
 use gilt/types.{
   AuctionDatum, Defaulted, GiltCertificateDatum as CertificateDatum,
-  GiltManifest, Settled,
+  GiltManifest, Locked, Released, Settled,
 }
 
 /// Admit this transaction's mints and burns under `own_policy`: at most one
@@ -101,7 +102,8 @@ fn validate_positive(
 
 /// The graduation coupon (spec/gilt.md §4.13): the step-`periods` certificate
 /// is burned with no continuation; the coupon is worth exactly `lot`; the
-/// vault shows `paid ≥ due(periods)` and the collateral is not `Defaulted`.
+/// collateral is `Released`, or `Locked { funded }` with the vault showing
+/// `paid ≥ due(periods)` on `funded` lots; never `Defaulted`.
 fn graduation(
   self: Transaction,
   m: GiltManifest,
@@ -110,8 +112,7 @@ fn graduation(
   d: CertificateDatum,
 ) -> Bool {
   let AuctionDatum { terms, phase, .. } = read_loan(self, m, d.loan_id)
-  expect Settled { accepted, coupon, .. } = phase
-  let vault = read_vault(self, m, d.loan_id)
+  expect Settled { coupon, .. } = phase
   let collateral = read_collateral(self, m, d.loan_id)
   and {
     k == terms.periods,
@@ -120,11 +121,22 @@ fn graduation(
     dict.to_pairs(tokens(self.mint, m.cip_policy)) == [
       Pair(schedule.step_name(k), -1),
     ],
-    // gilt: graduation is gated on full repayment, not on time alone.
-    vault.paid >= due(terms.periods, terms.periods, accepted, coupon, terms.lot),
+    // gilt: graduation is gated on full repayment, not on time alone. `due`
+    // counts the `funded` lots (unfunded winners were refunded). `Released`
+    // already proved `paid ≥ due(periods)`; `Defaulted` freezes graduation.
     when collateral.phase is {
+      Locked { funded } -> {
+        let vault = read_vault(self, m, d.loan_id)
+        vault.paid >= due(
+          terms.periods,
+          terms.periods,
+          funded,
+          coupon,
+          terms.lot,
+        )
+      }
+      Released -> True
       Defaulted { .. } -> False
-      _ -> True
     },
   }
 }

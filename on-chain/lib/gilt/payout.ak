@@ -49,3 +49,28 @@ pub fn asset_paid_tagged(
     },
   )
 }
+
+/// Quantity of `(policy, name)` in outputs carrying the inline datum
+/// `PayoutTag { source }`, at any address. Use only where the payee is
+/// whoever authorizes the transaction (e.g. a certificate holder whose burn
+/// requires their signature): the tag still stops one output from paying two
+/// inputs.
+pub fn asset_tagged(
+  outputs: List<Output>,
+  source: OutputReference,
+  policy: PolicyId,
+  name: AssetName,
+) -> Int {
+  let tag: Data = PayoutTag { source }
+  list.foldl(
+    outputs,
+    0,
+    fn(o, acc) {
+      if o.datum == InlineDatum(tag) {
+        acc + quantity_of(o.value, policy, name)
+      } else {
+        acc
+      }
+    },
+  )
+}
