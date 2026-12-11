@@ -1165,7 +1165,9 @@ test settle_unrevealed_fails_for_revealed_bid() fail {
 
 test fund_fails_negative_cert_alongside_positive() fail {
   let d = revealed(110, 300, 0)
-  let mint = fund_mint() |> merge(from_asset(cip_policy, "other", -1))
+  let mint = token(-1)
+    |> merge(from_asset(cip_policy, "step0", 2))
+    |> merge(from_asset(cip_policy, "other", -1))
   let tx = fund_tx(
     d,
     lot - fund_fee(),
