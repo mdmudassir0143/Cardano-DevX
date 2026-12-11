@@ -47,7 +47,10 @@ pub fn outref(n: Int) -> OutputReference {
 }
 
 pub fn addr(n: Int) -> Address {
-  Address { payment_credential: VerificationKey(key(n)), stake_credential: None }
+  Address {
+    payment_credential: VerificationKey(key(n)),
+    stake_credential: None,
+  }
 }
 
 pub fn owner(n: Int) -> Credential {
@@ -99,7 +102,10 @@ pub fn manifest_input() -> Input {
   Input {
     output_reference: outref(100),
     output: Output {
-      address: Address { payment_credential: Script(#"00"), stake_credential: None },
+      address: Address {
+        payment_credential: Script(#"00"),
+        stake_credential: None,
+      },
       value: from_lovelace(2_000_000)
         |> add(manifest_policy, manifest_token, 1),
       datum: InlineDatum(manifest()),
@@ -136,7 +142,10 @@ fn nft_input(
   Input {
     output_reference: outref(n),
     output: Output {
-      address: Address { payment_credential: Script(hash), stake_credential: None },
+      address: Address {
+        payment_credential: Script(hash),
+        stake_credential: None,
+      },
       value: from_lovelace(lovelace) |> add(auction_hash, name, 1),
       datum: InlineDatum(datum),
       reference_script: None,

@@ -1,4 +1,6 @@
-use cardano/transaction.{Transaction}
+use aiken/primitive/bytearray
+use cardano/address.{Address, Script, VerificationKey}
+use cardano/transaction.{Input, Output, Transaction}
 use gilt/fixtures.{
   collateral_input, loan_input, manifest, manifest_input, manifest_policy,
   mock_tx, params, settings_input, vault_input,
@@ -9,8 +11,6 @@ use gilt/manifest.{
 use gilt/types.{
   AuctionDatum, Bidding, CollateralDatum, GiltVaultDatum, Locked, Terms,
 }
-use cardano/address.{VerificationKey}
-use aiken/primitive/bytearray
 
 fn loan_id() -> ByteArray {
   bytearray.replicate(28, 7)
@@ -41,20 +41,23 @@ fn terms() -> Terms {
 }
 
 test readers_find_state_by_nft() {
-  let auction = AuctionDatum { loan_id: loan_id(), terms: terms(), phase: Bidding }
+  let auction = AuctionDatum {
+    loan_id: loan_id(),
+    terms: terms(),
+    phase: Bidding,
+  }
   let vault = GiltVaultDatum { loan_id: loan_id(), paid: 5 }
   let coll = CollateralDatum { loan_id: loan_id(), phase: Locked { funded: 1 } }
-  let tx =
-    Transaction {
-      ..mock_tx(),
-      reference_inputs: [
-        manifest_input(),
-        settings_input(params()),
-        loan_input(auction),
-        collateral_input(coll),
-      ],
-      inputs: [vault_input(vault)],
-    }
+  let tx = Transaction {
+    ..mock_tx(),
+    reference_inputs: [
+      manifest_input(),
+      settings_input(params()),
+      loan_input(auction),
+      collateral_input(coll),
+    ],
+    inputs: [vault_input(vault)],
+  }
   and {
     read_manifest(tx, manifest_policy) == manifest(),
     read_settings(tx, manifest()) == params(),
@@ -65,8 +68,55 @@ test readers_find_state_by_nft() {
 }
 
 test read_loan_for_other_id_fails() fail {
-  let auction = AuctionDatum { loan_id: loan_id(), terms: terms(), phase: Bidding }
-  let tx =
-    Transaction { ..mock_tx(), reference_inputs: [manifest_input(), loan_input(auction)] }
+  let auction = AuctionDatum {
+    loan_id: loan_id(),
+    terms: terms(),
+    phase: Bidding,
+  }
+  let tx = Transaction {
+    ..mock_tx(),
+    reference_inputs: [manifest_input(), loan_input(auction)],
+  }
   read_loan(tx, manifest(), bytearray.replicate(28, 8)) == auction
+}
+
+test read_vault_rejects_nft_at_wrong_address() fail {
+  let vault = GiltVaultDatum { loan_id: loan_id(), paid: 5 }
+  let good = vault_input(vault)
+  let bad = Input {
+    ..good,
+    output: Output { ..good.output, address: addr_script(#"99") },
+  }
+  let tx = Transaction { ..mock_tx(), inputs: [bad] }
+  read_vault(tx, manifest(), loan_id()) == vault
+}
+
+test read_collateral_rejects_nft_at_wrong_address() fail {
+  let coll = CollateralDatum { loan_id: loan_id(), phase: Locked { funded: 1 } }
+  let good = collateral_input(coll)
+  let bad = Input {
+    ..good,
+    output: Output { ..good.output, address: addr_script(#"99") },
+  }
+  let tx = Transaction { ..mock_tx(), reference_inputs: [bad] }
+  read_collateral(tx, manifest(), loan_id()) == coll
+}
+
+test read_loan_rejects_nft_at_wrong_address() fail {
+  let auction = AuctionDatum {
+    loan_id: loan_id(),
+    terms: terms(),
+    phase: Bidding,
+  }
+  let good = loan_input(auction)
+  let bad = Input {
+    ..good,
+    output: Output { ..good.output, address: addr_script(#"99") },
+  }
+  let tx = Transaction { ..mock_tx(), reference_inputs: [bad] }
+  read_loan(tx, manifest(), loan_id()) == auction
+}
+
+fn addr_script(h: ByteArray) -> Address {
+  Address { payment_credential: Script(h), stake_credential: None }
 }

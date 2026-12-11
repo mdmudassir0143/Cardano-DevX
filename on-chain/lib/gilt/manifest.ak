@@ -3,6 +3,7 @@
 
 use aiken/collection/dict
 use aiken/collection/list
+use cardano/address.{Script}
 use cardano/assets.{AssetName, PolicyId, quantity_of, tokens}
 use cardano/transaction.{InlineDatum, Input, Transaction}
 use contracts_library/settings/utils.{get_settings_datum}
@@ -16,11 +17,10 @@ use gilt/types.{
 /// (any asset name under `manifest_policy`).
 pub fn read_manifest(tx: Transaction, manifest_policy: PolicyId) -> GiltManifest {
   let Transaction { reference_inputs, .. } = tx
-  let manifest_input =
-    list.expect_find(
-      reference_inputs,
-      fn(i) { !dict.is_empty(tokens(i.output.value, manifest_policy)) },
-    )
+  let manifest_input = list.expect_find(
+    reference_inputs,
+    fn(i) { !dict.is_empty(tokens(i.output.value, manifest_policy)) },
+  )
   expect InlineDatum(datum) = manifest_input.output.datum
   expect manifest: GiltManifest = datum
   manifest
@@ -33,14 +33,21 @@ pub fn read_settings(tx: Transaction, m: GiltManifest) -> GiltParams {
   gilt
 }
 
+/// The input holding exactly one `(policy, name)` NFT **and** sitting at the
+/// script `home`; an NFT parked at any other address is not state.
 fn find_nft(
   inputs: List<Input>,
   policy: PolicyId,
   name: AssetName,
+  home: ByteArray,
 ) -> Input {
   list.expect_find(
     inputs,
-    fn(i) { quantity_of(i.output.value, policy, name) == 1 },
+    fn(i) {
+      quantity_of(i.output.value, policy, name) == 1 && i.output.address.payment_credential == Script(
+        home,
+      )
+    },
   )
 }
 
@@ -55,7 +62,12 @@ pub fn read_loan(
   m: GiltManifest,
   loan_id: ByteArray,
 ) -> AuctionDatum {
-  let input = find_nft(tx.reference_inputs, m.auction, auction_name(loan_id))
+  let input = find_nft(
+    tx.reference_inputs,
+    m.auction,
+    auction_name(loan_id),
+    m.auction,
+  )
   expect datum: AuctionDatum = datum_of(input)
   datum
 }
@@ -66,12 +78,12 @@ pub fn read_vault(
   m: GiltManifest,
   loan_id: ByteArray,
 ) -> GiltVaultDatum {
-  let input =
-    find_nft(
-      list.concat(tx.reference_inputs, tx.inputs),
-      m.auction,
-      vault_name(loan_id),
-    )
+  let input = find_nft(
+    list.concat(tx.reference_inputs, tx.inputs),
+    m.auction,
+    vault_name(loan_id),
+    m.vault,
+  )
   expect datum: GiltVaultDatum = datum_of(input)
   datum
 }
@@ -82,12 +94,12 @@ pub fn read_collateral(
   m: GiltManifest,
   loan_id: ByteArray,
 ) -> CollateralDatum {
-  let input =
-    find_nft(
-      list.concat(tx.reference_inputs, tx.inputs),
-      m.auction,
-      collateral_name(loan_id),
-    )
+  let input = find_nft(
+    list.concat(tx.reference_inputs, tx.inputs),
+    m.auction,
+    collateral_name(loan_id),
+    m.collateral,
+  )
   expect datum: CollateralDatum = datum_of(input)
   datum
 }

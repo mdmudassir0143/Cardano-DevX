@@ -15,18 +15,17 @@ fn tagged(to, lovelace, source) -> Output {
 }
 
 test paid_tagged_counts_only_matching_tag_and_address() {
-  let outs =
-    [
-      tagged(addr(1), 5, outref(1)),
-      tagged(addr(1), 7, outref(1)),
-      tagged(addr(1), 100, outref(2)),
-      tagged(addr(2), 100, outref(1)),
-      Output {
-        address: addr(1),
-        value: from_lovelace(100),
-        datum: NoDatum,
-        reference_script: None,
-      },
-    ]
+  let outs = [
+    tagged(addr(1), 5, outref(1)),
+    tagged(addr(1), 7, outref(1)),
+    tagged(addr(1), 100, outref(2)),
+    tagged(addr(2), 100, outref(1)),
+    Output {
+      address: addr(1),
+      value: from_lovelace(100),
+      datum: NoDatum,
+      reference_script: None,
+    },
+  ]
   paid_tagged(outs, addr(1), outref(1)) == 12
 }

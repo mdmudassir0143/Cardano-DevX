@@ -22,7 +22,9 @@ test commitment_changes_with_each_field() {
   let base = base_preimage()
   let h = commitment(base)
   and {
-    h != commitment(CommitPreimage { ..base, loan_id: bytearray.replicate(28, 9) }),
+    h != commitment(
+      CommitPreimage { ..base, loan_id: bytearray.replicate(28, 9) },
+    ),
     h != commitment(CommitPreimage { ..base, rate_bps: 801 }),
     h != commitment(CommitPreimage { ..base, salt: bytearray.replicate(32, 9) }),
     h != commitment(
@@ -41,7 +43,10 @@ test commitment_vector() {
   let cbor_hex = bytearray.to_hex(cbor_of(p))
   trace @"commit_preimage_cbor": cbor_hex
   trace @"commitment": bytearray.to_hex(commitment(p))
-  True
+  and {
+    cbor_hex == @"D8799F581C0101010101010101010101010101010101010101010101010101010119032058200202020202020202020202020202020202020202020202020202020202020202D8799F581C03030303030303030303030303030303030303030303030303030303FFFF",
+    bytearray.to_hex(commitment(p)) == @"EC0D577EC7E13055EE1CE3F756A8DB5D2F559CEFD413BBAADA7290071D42B990",
+  }
 }
 
 fn cbor_of(p: CommitPreimage) -> ByteArray {
@@ -49,15 +54,14 @@ fn cbor_of(p: CommitPreimage) -> ByteArray {
 }
 
 test loan_id_vector() {
-  let seed =
-    OutputReference {
-      transaction_id: bytearray.replicate(32, 4),
-      output_index: 1,
-    }
+  let seed = OutputReference {
+    transaction_id: bytearray.replicate(32, 4),
+    output_index: 1,
+  }
   let id = loan_id(seed)
   trace @"loan_id": bytearray.to_hex(id)
   trace @"auction_name": bytearray.to_hex(math.auction_name(id))
-  bytearray.length(id) == 28
+  bytearray.length(id) == 28 && bytearray.to_hex(id) == @"99FA4B2587A87AAFAADD6F73640EF0BF31264EE4EF1C2360CB873F55"
 }
 
 test names_are_prefixed() {
@@ -167,30 +171,27 @@ fn bids_fuzzer() -> Fuzzer<(List<Int>, Int, Int)> {
   )
 }
 
-test prop_clearing_accepts_exactly_min_target_total(
-  input via bids_fuzzer(),
-) {
+test prop_clearing_accepts_exactly_min_target_total(input via bids_fuzzer()) {
   let (rates, target, min_fill) = input
-  let (histogram, bids) =
-    list.foldl(
-      rates,
-      ([], []),
-      fn(rate, acc) {
-        let (h, bs) = acc
-        let (h2, seq) = record(h, rate)
-        (h2, [(rate, seq), ..bs])
-      },
-    )
+  let (histogram, bids) = list.foldl(
+    rates,
+    ([], []),
+    fn(rate, acc) {
+      let (h, bs) = acc
+      let (h2, seq) = record(h, rate)
+      (h2, [(rate, seq), ..bs])
+    },
+  )
   let total = list.length(rates)
   let c: Clearing = clear(histogram, target, min_fill)
   let winners = list.count(bids, fn(b) { wins(b.1st, b.2nd, c) })
   when c is {
     Fail -> total < min_fill && winners == 0
     Clear { accepted, .. } ->
-      accepted == ( if total < target {
+      accepted == if total < target {
         total
       } else {
         target
-      }) && winners == accepted
+      } && winners == accepted
   }
 }

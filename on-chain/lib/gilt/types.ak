@@ -4,6 +4,7 @@
 use cardano/address.{Address, Credential}
 use cardano/assets.{AssetName, PolicyId}
 use cardano/transaction.{OutputReference}
+use contracts_library/event_triggered/types.{Payout}
 
 /// Protocol parameters stored in the Settings datum.
 pub type GiltParams {
@@ -150,12 +151,6 @@ pub type CollateralAction {
 pub type GiltVaultDatum {
   loan_id: ByteArray,
   paid: Int,
-}
-
-/// One redemption payout line (certificate holder gets `amount` lovelace).
-pub type Payout {
-  to: Address,
-  amount: Int,
 }
 
 pub type GiltVaultAction {

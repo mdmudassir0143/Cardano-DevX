@@ -27,10 +27,7 @@ pub fn commitment(p: CommitPreimage) -> ByteArray {
 
 /// Add one lot at `rate` to the ascending histogram. Returns the new histogram
 /// and the sequence number of this bid among bids at the same rate (0-based).
-pub fn record(
-  histogram: Pairs<Int, Int>,
-  rate: Int,
-) -> (Pairs<Int, Int>, Int) {
+pub fn record(histogram: Pairs<Int, Int>, rate: Int) -> (Pairs<Int, Int>, Int) {
   when histogram is {
     [] -> ([Pair(rate, 1)], 0)
     [Pair(r, n), ..rest] ->
@@ -53,11 +50,7 @@ pub type Clearing {
 /// Uniform-price clearing. Walk rates ascending; the clearing rate is the first
 /// rate where cumulative lots reach `target`. If demand never reaches `target`,
 /// accept everything at the highest revealed rate, provided total >= `min_fill`.
-pub fn clear(
-  histogram: Pairs<Int, Int>,
-  target: Int,
-  min_fill: Int,
-) -> Clearing {
+pub fn clear(histogram: Pairs<Int, Int>, target: Int, min_fill: Int) -> Clearing {
   do_clear(histogram, target, min_fill, 0)
 }
 
@@ -71,7 +64,11 @@ fn do_clear(
     [] -> Fail
     [Pair(rate, n)] ->
       if cumulative + n >= target {
-        Clear { rate_bps: rate, accepted: target, take_at_rate: target - cumulative }
+        Clear {
+          rate_bps: rate,
+          accepted: target,
+          take_at_rate: target - cumulative,
+        }
       } else if cumulative + n >= min_fill {
         Clear { rate_bps: rate, accepted: cumulative + n, take_at_rate: n }
       } else {
@@ -79,7 +76,11 @@ fn do_clear(
       }
     [Pair(rate, n), ..rest] ->
       if cumulative + n >= target {
-        Clear { rate_bps: rate, accepted: target, take_at_rate: target - cumulative }
+        Clear {
+          rate_bps: rate,
+          accepted: target,
+          take_at_rate: target - cumulative,
+        }
       } else {
         do_clear(rest, target, min_fill, cumulative + n)
       }
@@ -91,7 +92,7 @@ pub fn wins(rate: Int, seq: Int, c: Clearing) -> Bool {
   when c is {
     Fail -> False
     Clear { rate_bps, take_at_rate, .. } ->
-      rate < rate_bps || ( rate == rate_bps && seq < take_at_rate )
+      rate < rate_bps || rate == rate_bps && seq < take_at_rate
   }
 }
 
@@ -101,13 +102,7 @@ pub fn coupon(lot: Int, rate_bps: Int, interval_ms: Int) -> Int {
 }
 
 /// Cumulative amount due after `k` of `periods` intervals.
-pub fn due(
-  k: Int,
-  periods: Int,
-  accepted: Int,
-  coupon: Int,
-  lot: Int,
-) -> Int {
+pub fn due(k: Int, periods: Int, accepted: Int, coupon: Int, lot: Int) -> Int {
   accepted * coupon * k + if k == periods {
     accepted * lot
   } else {
