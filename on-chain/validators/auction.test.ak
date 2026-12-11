@@ -133,9 +133,11 @@ fn spend(d: AuctionDatum, r: AuctionAction, tx: Transaction) -> Bool {
 // ---------------------------------------------------------------- Create
 
 fn create_tx(t: Terms) -> Transaction {
+  let (cp, cn, cq) = t.collateral
+  let coll = from_asset(cp, cn, cq)
   let out = Output {
     address: auction_addr(),
-    value: from_lovelace(3_000_000) |> merge(nft()) |> merge(coll_value()),
+    value: from_lovelace(3_000_000) |> merge(nft()) |> merge(coll),
     datum: InlineDatum(AuctionDatum { loan_id: id(), terms: t, phase: Bidding }),
     reference_script: None,
   }
@@ -146,7 +148,7 @@ fn create_tx(t: Terms) -> Transaction {
         output_reference: seed(),
         output: Output {
           address: addr(1),
-          value: from_lovelace(10_000_000) |> merge(coll_value()),
+          value: from_lovelace(10_000_000) |> merge(coll),
           datum: NoDatum,
           reference_script: None,
         },
@@ -523,7 +525,6 @@ test mint_vault_collateral_without_close_fails() fail {
 
 fn bid_custom(
   n: Int,
-  _rate: Int,
   loan: ByteArray,
   state: types.BidState,
   action: types.BidAction,
@@ -553,14 +554,12 @@ test record_reveal_ignores_other_loan_and_revealed_bids() {
   let tx = reveal_tx([Pair(300, 1), Pair(500, 1)], commit_deadline + 1)
   let (o1, r1) = bid_custom(
     120,
-    100,
     #"99",
     Sealed { commitment: bytearray.replicate(32, 1) },
     Reveal { rate_bps: 100, salt: bytearray.replicate(32, 2) },
   )
   let (o2, r2) = bid_custom(
     121,
-    200,
     id(),
     types.Revealed { rate_bps: 200, seq: 0 },
     types.Refund,
@@ -577,7 +576,6 @@ test record_reveal_fails_non_reveal_redeemer() fail {
   let tx = reveal_tx([Pair(300, 1)], commit_deadline + 1)
   let (b1, r1) = bid_custom(
     110,
-    0,
     id(),
     Sealed { commitment: bytearray.replicate(32, 1) },
     types.Refund,
