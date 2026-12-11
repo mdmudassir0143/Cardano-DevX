@@ -387,7 +387,9 @@ Collateral fails. There is no continuation.
 Permissionless. Spends the Collateral UTxO (`Locked { funded }`) with
 `TriggerDefault`. Requires some `k ≤ periods` with `lower_bound ≥ loan_start +
 k * interval_ms + grace_ms` and the Vault reference showing `paid < due(k)`,
-computed on `funded` lots (§3.8). The lower bound must be finite. The
+computed on `funded` lots (§3.8). The lower bound must be finite; the
+triggerer chooses it, bounded above by real time, and an earlier value only
+narrows the coupon claims admitted after default (`due_at ≤ defaulted_at`). The
 validator searches `k` from 1 upward; the redeemer carries no data. The
 continuation has phase `Defaulted { live: funded, defaulted_at: lower_bound }`
 and an unchanged value.
@@ -397,14 +399,15 @@ and an unchanged value.
 A certificate holder burns one certificate name at any step (`RecoverCert`) and
 the Collateral UTxO is spent with `Recover`. Requires phase `Defaulted { live ≥
 1 }` and exactly one certificate input at the PLB under `m.cip_policy`, whose
-datum `loan_id` is this loan and whose step name is burned (-1), so one
-certificate can never unlock two collaterals. The caller receives
+datum `loan_id` is this loan, and the mint under `m.cip_policy` is exactly
+that step name at -1 (an Advance, which keeps a live certificate, is refused),
+so one certificate can never unlock two collaterals or recover twice. The caller receives
 `share(remaining, live)` of the collateral asset in outputs tagged with the
 Collateral input's outref, at any address: `RecoverCert` requires the holder's
 authorization, so the holder controls the transaction's outputs, and the tag
 still stops one output from paying two inputs. `RecoverCert` also refuses any
-positive mint under `m.coupon_policy` in the same transaction (burns stay
-allowed). `live' = live - 1`, `defaulted_at` is kept and the continuation
+positive mint under `m.coupon_policy` in the same transaction, and so does
+the Collateral validator (burns stay allowed). `live' = live - 1`, `defaulted_at` is kept and the continuation
 holds exactly `share` less collateral. When `live == 1` the remainder is paid out and the
 continuation keeps the NFT with zero collateral. Coupons already minted stay
 redeemable at the vault, first come first served. The frontend tells holders to
@@ -417,6 +420,9 @@ computed on `funded` lots (§3.8); phase `Locked { funded }`. The full collatera
 continuation has phase `Released` and holds exactly the NFT and the input's
 lovelace. This can happen
 before holders graduate, because the vault already holds everything owed.
+An early Release (including with `funded = 0`) ends funding: `CountFunding`
+needs `Locked`, so no further Fund succeeds, and unfunded winners refund after
+`loan_start`.
 
 **SweepLeftover.** Spends the Vault. Requires Collateral `Defaulted { live: 0 }`
 only (there is no sweep for a `Released` loan), and `lower_bound > loan_start + periods * interval_ms +

@@ -315,6 +315,20 @@ test count_funding_fails_when_defaulted() fail {
   )
 }
 
+test count_funding_fails_when_released() fail {
+  let tx = count_tx(0, [10], 1)
+  run(
+    Released,
+    0,
+    CountFunding,
+    Transaction {
+      ..tx,
+      inputs: [coll_in(Released, 0), bid_in(10, id())],
+      outputs: [coll_out(Released, 0)],
+    },
+  )
+}
+
 test count_funding_fails_reference_script() fail {
   let tx = count_tx(0, [10], 1)
   count(
@@ -701,6 +715,56 @@ test recover_fails_wrong_step_burn() fail {
     Transaction {
       ..recover_tx(3, 10, 7, 3),
       mint: from_asset(cip(), step_name(2), -1),
+    },
+  )
+}
+
+test recover_fails_with_advance_mint() fail {
+  // The holder advances step 1 -> 2 instead of burning: the -1 of step 1 is
+  // present but a live step-2 certificate continues, which could recover
+  // again.
+  let tx = recover_tx(3, 10, 7, 3)
+  let cert_cont = Output {
+    address: Address {
+      payment_credential: Script(manifest().plb),
+      stake_credential: Some(Inline(fixtures.owner(7))),
+    },
+    value: from_asset(cip(), step_name(2), 1) |> merge(from_lovelace(2_000_000)),
+    datum: InlineDatum(cert_datum(id())),
+    reference_script: None,
+  }
+  recover(
+    3,
+    10,
+    Transaction {
+      ..tx,
+      outputs: list.concat(tx.outputs, [cert_cont]),
+      mint: from_asset(cip(), step_name(1), -1)
+        |> merge(from_asset(cip(), step_name(2), 1)),
+    },
+  )
+}
+
+test recover_fails_with_coupon_mint() fail {
+  let tx = recover_tx(3, 10, 7, 3)
+  recover(
+    3,
+    10,
+    Transaction {
+      ..tx,
+      mint: tx.mint |> merge(from_asset(manifest().coupon_policy, "x", 1)),
+    },
+  )
+}
+
+test recover_ok_with_coupon_burn() {
+  let tx = recover_tx(3, 10, 7, 3)
+  recover(
+    3,
+    10,
+    Transaction {
+      ..tx,
+      mint: tx.mint |> merge(from_asset(manifest().coupon_policy, "x", -1)),
     },
   )
 }

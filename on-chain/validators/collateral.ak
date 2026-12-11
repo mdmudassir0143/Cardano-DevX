@@ -19,10 +19,12 @@
 //// `accepted`: unfunded winners were refunded, so the borrower owes nothing
 //// on them.
 
+use aiken/collection/dict
 use aiken/collection/list
 use cardano/address.{Script}
 use cardano/assets.{
   Assets, PolicyId, add, from_asset, from_lovelace, lovelace_of, quantity_of,
+  tokens,
 }
 use cardano/transaction.{
   InlineDatum, Input, Output, OutputReference, Transaction,
@@ -226,8 +228,9 @@ fn overdue(
 // ----------------------------------------------------------------- Recover
 
 /// §4.15: phase `Defaulted { live ≥ 1 }`; exactly one certificate input at
-/// the PLB under `m.cip_policy`, of this loan, whose step name is burned
-/// (-1). Outputs tagged with this input's outref receive at least
+/// the PLB under `m.cip_policy`, of this loan; the governed mint is exactly
+/// that step name at -1 (no Advance), and nothing is minted under
+/// `m.coupon_policy`. Outputs tagged with this input's outref receive at least
 /// `share(remaining, live)` of the collateral asset; the continuation keeps
 /// `defaulted_at`, has `live - 1` and exactly that much less collateral.
 ///
@@ -256,7 +259,15 @@ fn recover(
   let s = share(remaining, live)
   and {
     cert.loan_id == d.loan_id,
-    quantity_of(self.mint, m.cip_policy, schedule.step_name(k)) == -1,
+    // Exactly this certificate's burn under the governed policy: an Advance
+    // (-1 step k, +1 step k+1) would keep a live certificate and recover
+    // again.
+    dict.to_pairs(tokens(self.mint, m.cip_policy)) == [
+      Pair(schedule.step_name(k), -1),
+    ],
+    // No coupon is minted alongside a recovery (defence in depth; RecoverCert
+    // refuses it too). Coupon burns stay allowed.
+    list.all(dict.values(tokens(self.mint, m.coupon_policy)), fn(q) { q < 0 }),
     payout.asset_tagged(self.outputs, own.output_reference, cp, cn) >= s,
     continues(
       self,
