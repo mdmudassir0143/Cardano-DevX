@@ -311,7 +311,8 @@ exactly two names); this is a liveness limit, not a safety one.
 
 Per bid, permissionless. Allowed when:
 
-- phase `Cancelled` or `Failed`; or
+- phase `Cancelled`; or phase `Failed` and the bid is Revealed (a Sealed bid in a
+  `Failed` auction settles via §4.9 with the penalty, per G5); or
 - phase `Settled` and the bid is Revealed with `!wins`; or
 - phase `Settled`, Revealed with `wins`, and `lower_bound > loan_start` (an
   unfunded winner; no penalty).
@@ -569,6 +570,11 @@ the funding cutoff (G24; `fund_fails_after_loan_start`,
   unredeemed vault ADA of a defaulted loan whose certificates are all recovered
   (`live == 0`) goes to `payout`. Holders must redeem within that window. A
   released (fully repaid) loan's vault is never swept.
+- **Fee and penalty bounds.** Settings must keep `fee_bps` and `penalty_bps`
+  at most 10_000.
+- **Keeper margin.** Fund, Refund and SettleUnrevealed are permissionless and
+  pay at least `lot`, so the min-ADA margin above `lot` (up to 5 ADA) goes to
+  whoever builds the transaction; keepers may keep it.
 - **Tie-break incentive.** Earlier revealers win ties at the margin; bidders
   should reveal promptly.
 - **No early repayment, variable rate, refinancing, partial-lot bids or

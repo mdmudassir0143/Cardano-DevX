@@ -1160,3 +1160,132 @@ test settle_unrevealed_fails_for_revealed_bid() fail {
   }
   do_settle(d, tx)
 }
+
+// ------------------------------------------------------- follow-up round
+
+test fund_fails_negative_cert_alongside_positive() fail {
+  let d = revealed(110, 300, 0)
+  let mint = fund_mint() |> merge(from_asset(cip_policy, "other", -1))
+  let tx = fund_tx(
+    d,
+    lot - fund_fee(),
+    fund_fee(),
+    loan_start,
+    mint,
+    [coll_act(CountFunding)],
+  )
+  do_fund(d, tx)
+}
+
+test fund_fails_extra_cert_minted() fail {
+  let d = revealed(110, 300, 0)
+  let mint = fund_mint() |> merge(from_asset(cip_policy, "step0b", 1))
+  let tx = fund_tx(
+    d,
+    lot - fund_fee(),
+    fund_fee(),
+    loan_start,
+    mint,
+    [coll_act(CountFunding)],
+  )
+  do_fund(d, tx)
+}
+
+test fund_ok_batch_two_bids() {
+  let d1 = revealed(110, 300, 0)
+  let d2 = revealed(111, 300, 1)
+  let tx = Transaction {
+    ..good_fund(d1),
+    inputs: [bid_in(110, d1), bid_in(111, d2), collateral_in()],
+    redeemers: [act(110, Fund), act(111, Fund), coll_act(CountFunding)],
+    mint: token(-2)
+      |> merge(from_asset(cip_policy, "step0a", 1))
+      |> merge(from_asset(cip_policy, "step0b", 1)),
+    outputs: [
+      tagged(addr(1), lot - fund_fee(), 110),
+      tagged(addr(200), fund_fee(), 110),
+      tagged(addr(1), lot - fund_fee(), 111),
+      tagged(addr(200), fund_fee(), 111),
+    ],
+  }
+  call_spend(110, d1, Fund, tx) && call_spend(111, d2, Fund, tx)
+}
+
+test fund_batch_fails_second_bid_untagged_payout() fail {
+  let d1 = revealed(110, 300, 0)
+  let d2 = revealed(111, 300, 1)
+  let tx = Transaction {
+    ..good_fund(d1),
+    inputs: [bid_in(110, d1), bid_in(111, d2), collateral_in()],
+    redeemers: [act(110, Fund), act(111, Fund), coll_act(CountFunding)],
+    mint: token(-2)
+      |> merge(from_asset(cip_policy, "step0a", 1))
+      |> merge(from_asset(cip_policy, "step0b", 1)),
+    outputs: [
+      tagged(addr(1), lot - fund_fee(), 110),
+      tagged(addr(200), fund_fee(), 110),
+    ],
+  }
+  call_spend(111, d2, Fund, tx)
+}
+
+test reveal_seq_ignores_other_loan_sealed_bid() {
+  let other_id = #"99"
+  let other = BidDatum { ..sealed(105, 500), loan_id: other_id }
+  let other_in = Input {
+    output_reference: outref(105),
+    output: Output {
+      address: script_addr(bid_hash),
+      value: from_lovelace(lot + 2_000_000)
+        |> merge(from_asset(bid_hash, other_id, 1)),
+      datum: InlineDatum(other),
+      reference_script: None,
+    },
+  }
+  let base_tx = single(110, 500, 0)
+  let tx = Transaction {
+    ..base_tx,
+    inputs: [other_in, ..base_tx.inputs],
+    redeemers: [act(105, rev(105, 500)), ..base_tx.redeemers],
+  }
+  reveal_one(110, 500, tx)
+}
+
+test fund_ok_at_upper_eq_loan_start() {
+  let d = revealed(110, 300, 0)
+  do_fund(
+    d,
+    fund_tx(
+      d,
+      lot - fund_fee(),
+      fund_fee(),
+      loan_start,
+      fund_mint(),
+      [coll_act(CountFunding)],
+    ),
+  )
+}
+
+test refund_winner_fails_at_lower_eq_loan_start() fail {
+  let d = revealed(110, 300, 0)
+  do_refund(d, good_refund(d, settled(), loan_start))
+}
+
+test settle_unrevealed_failed_phase_pays_penalty() {
+  do_settle(
+    sealed(110, 500),
+    settle_tx(Failed, reveal_deadline + 1, split_outs(), token(-1)),
+  )
+}
+
+test settle_unrevealed_failed_phase_fails_without_penalty() fail {
+  do_settle(
+    sealed(110, 500),
+    settle_tx(
+      Failed,
+      reveal_deadline + 1,
+      [tagged(addr(110), lot, 110)],
+      token(-1),
+    ),
+  )
+}
