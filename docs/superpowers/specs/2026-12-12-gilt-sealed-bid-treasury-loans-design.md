@@ -516,6 +516,29 @@ section contradicts §5, this section wins.
    - **Tests:** scenario 6 covers this ordering.
 6. **CIP-113 core.** We deploy our own core at commit `369e8c2` on devnet and
    preprod, and the README lists its addresses.
+7. **One global instrument, not one per loan** (found while planning; this
+   replaces the per-loan parameterization in §5.6 and §5.8).
+   - **The problem:** per-loan scripts would need Close to write the loan's
+     coupon policy ID into a datum. No validator can check that a written
+     script hash is the right one, so a keeper could inject a hostile coupon
+     policy.
+   - **Global scripts:** Gilt deploys every script once: auction, bid, the
+     forked issuance, transfer, third-party, coupon policy, vault, collateral.
+     The CIP-113 instrument is registered once, at deploy time.
+   - **The manifest:** an immutable **GiltManifest** reference UTxO holds every
+     script hash. It sits at the always-fail address, carries a one-shot NFT,
+     and is created once at deploy. Validators are parameterized only by the
+     manifest NFT policy and read the hashes from it. This breaks the
+     dependency cycles with no governance trust; the CIP-113 core uses the
+     same pattern for its IssuanceCborHex template.
+   - **Loan identity:**
+     - `loan_id = blake2b_224(cbor(seed OutputReference))`.
+     - NFT names: auction / Loan state = `"a" ++ loan_id`, vault =
+       `"v" ++ loan_id`, collateral = `"c" ++ loan_id`.
+     - The certificate datum gains a `loan_id` field.
+   - **Coupon names:** `take(loan_id, 16) ++ decimal(amount)`. A coupon is
+     therefore valid only at its own loan's vault, and coupons can't be
+     swapped between loans.
 
 ## 7. Left to the builder
 
