@@ -1,7 +1,7 @@
 {
   "name": "gilt-off-chain",
   "version": "0.0.0",
-  "description": "Off-chain GiftCard + contracts-library Settings bindings for gilt — importable as a library",
+  "description": "Off-chain Gilt bindings (MeshJS + contracts-library) — importable as a library",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
