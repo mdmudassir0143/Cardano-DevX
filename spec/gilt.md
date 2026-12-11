@@ -293,6 +293,9 @@ without `CreateAuction` is admitted only in a Close transaction, for exactly
 those two names. The only burn admitted is -1 of `vault_name(loan_id)`, only
 when that vault is spent with `SweepLeftover`.
 
+At most one auction may be closed per transaction (the mint-size check admits
+exactly two names); this is a liveness limit, not a safety one.
+
 ### 4.7 Fund (per winning bid, permissionless, parallel)
 
 | | |

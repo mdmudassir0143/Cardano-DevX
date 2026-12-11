@@ -65,6 +65,10 @@ validator auction(manifest_policy: PolicyId) {
 
 // ------------------------------------------------------------------ helpers
 
+fn script_addr(h: ByteArray) -> Address {
+  Address { payment_credential: Script(h), stake_credential: None }
+}
+
 fn redeemer_of(self: Transaction, ref: OutputReference) -> Option<Data> {
   pairs.get_first(self.redeemers, Spend(ref))
 }
@@ -154,15 +158,21 @@ fn spend_input_matches(self: Transaction, i: Input, expected: Data) -> Bool {
 
 // ------------------------------------------------------------------- Create
 
-fn terms_ok(self: Transaction, t: Terms, s: GiltParams, upper: Int) -> Bool {
-  let (_, _, cq) = t.collateral
+fn terms_ok(
+  self: Transaction,
+  h: PolicyId,
+  t: Terms,
+  s: GiltParams,
+  upper: Int,
+) -> Bool {
+  let (cp, _, cq) = t.collateral
   let attested = if s.require_attestation {
     expect Some((ap, an)) = t.attestation
     list.any(self.inputs, fn(i) { quantity_of(i.output.value, ap, an) >= 1 })
   } else {
     True
   }
-  t.lot > 0 && cq > 0 && t.min_fill_lots >= 1 && t.target_lots >= t.min_fill_lots && t.periods >= 1 && t.interval_ms > 0 && s.tick_bps > 0 && t.tick_bps == s.tick_bps && t.max_rate_bps >= 0 && t.max_rate_bps % t.tick_bps == 0 && t.max_rate_bps / t.tick_bps <= s.max_ticks && t.commit_deadline >= upper + s.min_commit_ms && t.reveal_deadline >= t.commit_deadline + s.min_reveal_ms && t.funding_window_ms >= s.min_funding_ms && t.grace_ms >= s.min_grace_ms && t.fee_bps == s.fee_bps && t.fee_address == s.fee_address && t.penalty_bps == s.penalty_bps && t.sweep_delay_ms == s.sweep_delay_ms && !s.paused && attested
+  t.lot > 0 && cq > 0 && cp != assets.ada_policy_id && cp != h && t.min_fill_lots >= 1 && t.target_lots >= t.min_fill_lots && t.periods >= 1 && t.interval_ms > 0 && s.tick_bps > 0 && t.tick_bps == s.tick_bps && t.max_rate_bps >= 0 && t.max_rate_bps % t.tick_bps == 0 && t.max_rate_bps / t.tick_bps <= s.max_ticks && t.commit_deadline >= upper + s.min_commit_ms && t.reveal_deadline >= t.commit_deadline + s.min_reveal_ms && t.funding_window_ms >= s.min_funding_ms && t.grace_ms >= s.min_grace_ms && t.fee_bps == s.fee_bps && t.fee_address == s.fee_address && t.penalty_bps == s.penalty_bps && t.sweep_delay_ms == s.sweep_delay_ms && !s.paused && attested
 }
 
 fn create(
@@ -180,11 +190,7 @@ fn create(
   expect [out] = list.filter(
     self.outputs,
     fn(o) {
-      o.address.payment_credential == Script(h) && quantity_of(
-        o.value,
-        h,
-        auction_name(id),
-      ) == 1
+      o.address == script_addr(h) && quantity_of(o.value, h, auction_name(id)) == 1
     },
   )
   expect InlineDatum(raw) = out.datum
@@ -194,6 +200,7 @@ fn create(
     merge(from_asset(h, auction_name(id), 1), collateral_assets(d.terms)),
   ) && lovelace_of(out.value) > 0 && terms_ok(
     self,
+    h,
     d.terms,
     s,
     time.upper(self.validity_range),
@@ -347,18 +354,14 @@ fn close(
       let vault_outs = list.filter(
         self.outputs,
         fn(o) {
-          o.address.payment_credential == Script(m.vault) && quantity_of(
-            o.value,
-            h,
-            vname,
-          ) == 1
+          o.address == script_addr(m.vault) && quantity_of(o.value, h, vname) == 1
         },
       )
       expect [vault] = vault_outs
       let coll_outs = list.filter(
         self.outputs,
         fn(o) {
-          o.address.payment_credential == Script(m.collateral) && quantity_of(
+          o.address == script_addr(m.collateral) && quantity_of(
             o.value,
             h,
             cname,

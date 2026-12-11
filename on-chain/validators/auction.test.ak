@@ -1,3 +1,4 @@
+use aiken/collection/list
 use aiken/interval
 use aiken/primitive/bytearray
 use auction
@@ -157,7 +158,7 @@ fn create_tx(t: Terms) -> Transaction {
   }
 }
 
-fn create(_t: Terms, tx: Transaction) -> Bool {
+fn create(tx: Transaction) -> Bool {
   auction.auction.mint(
     manifest_policy,
     CreateAuction { seed: seed() },
@@ -167,7 +168,7 @@ fn create(_t: Terms, tx: Transaction) -> Bool {
 }
 
 test create_ok() {
-  create(terms(), create_tx(terms()))
+  create(create_tx(terms()))
 }
 
 test create_fails_when_paused() fail {
@@ -179,22 +180,22 @@ test create_fails_when_paused() fail {
       settings_input(types.GiltParams { ..p, paused: True }),
     ],
   }
-  create(terms(), tx)
+  create(tx)
 }
 
 test create_fails_wrong_tick() fail {
   let t = Terms { ..terms(), tick_bps: 10 }
-  create(t, create_tx(t))
+  create(create_tx(t))
 }
 
 test create_fails_short_commit_window() fail {
   let t = Terms { ..terms(), commit_deadline: 2_000_000 }
-  create(t, create_tx(t))
+  create(create_tx(t))
 }
 
 test create_fails_snapshot_mismatch_fee() fail {
   let t = Terms { ..terms(), fee_bps: 0 }
-  create(t, create_tx(t))
+  create(create_tx(t))
 }
 
 test create_fails_missing_attestation_when_required() fail {
@@ -206,7 +207,7 @@ test create_fails_missing_attestation_when_required() fail {
       settings_input(types.GiltParams { ..p, require_attestation: True }),
     ],
   }
-  create(terms(), tx)
+  create(tx)
 }
 
 test create_fails_second_nft_name() fail {
@@ -214,7 +215,7 @@ test create_fails_second_nft_name() fail {
     ..create_tx(terms()),
     mint: nft() |> add(auction_hash, "extra", 1),
   }
-  create(terms(), tx)
+  create(tx)
 }
 
 // ---------------------------------------------------------------- Cancel
@@ -489,4 +490,102 @@ test mint_vault_outside_close_fails() fail {
     mint: from_asset(auction_hash, vault_name(id()), 1),
   }
   auction.auction.mint(manifest_policy, Close, auction_hash, tx)
+}
+
+test create_fails_ada_collateral() fail {
+  let t = Terms { ..terms(), collateral: ("", "", 10) }
+  create(create_tx(t))
+}
+
+test create_fails_own_policy_collateral() fail {
+  let t = Terms { ..terms(), collateral: (auction_hash, "c", 10) }
+  create(create_tx(t))
+}
+
+test close_fails_vault_with_stake_credential() fail {
+  let v = vault_out(from_lovelace(0))
+  let v2 = Output {
+    ..v,
+    address: Address {
+      payment_credential: Script(vault_hash),
+      stake_credential: Some(
+        address.Inline(address.VerificationKey(fixtures.key(5))),
+      ),
+    },
+  }
+  spend(datum(hist()), Close, close_settled_tx(500, v2))
+}
+
+test mint_vault_collateral_without_close_fails() fail {
+  let tx = Transaction { ..base(), mint: close_mint() }
+  auction.auction.mint(manifest_policy, Close, auction_hash, tx)
+}
+
+fn bid_custom(
+  n: Int,
+  _rate: Int,
+  loan: ByteArray,
+  state: types.BidState,
+  action: types.BidAction,
+) -> (Input, Pair<ScriptPurpose, Data>) {
+  let d = BidDatum {
+    loan_id: loan,
+    owner: fixtures.owner(n),
+    refund: addr(n),
+    state,
+  }
+  let r: Data = action
+  (
+    Input {
+      output_reference: outref(n),
+      output: Output {
+        address: script_addr(bid_hash),
+        value: from_lovelace(102_000_000),
+        datum: InlineDatum(d),
+        reference_script: None,
+      },
+    },
+    Pair(Spend(outref(n)), r),
+  )
+}
+
+test record_reveal_ignores_other_loan_and_revealed_bids() {
+  let tx = reveal_tx([Pair(300, 1), Pair(500, 1)], commit_deadline + 1)
+  let (o1, r1) = bid_custom(
+    120,
+    100,
+    #"99",
+    Sealed { commitment: bytearray.replicate(32, 1) },
+    Reveal { rate_bps: 100, salt: bytearray.replicate(32, 2) },
+  )
+  let (o2, r2) = bid_custom(
+    121,
+    200,
+    id(),
+    types.Revealed { rate_bps: 200, seq: 0 },
+    types.Refund,
+  )
+  let tx2 = Transaction {
+    ..tx,
+    inputs: list.concat(tx.inputs, [o1, o2]),
+    redeemers: list.concat(tx.redeemers, [r1, r2]),
+  }
+  spend(datum(Bidding), RecordReveal, tx2)
+}
+
+test record_reveal_fails_non_reveal_redeemer() fail {
+  let tx = reveal_tx([Pair(300, 1)], commit_deadline + 1)
+  let (b1, r1) = bid_custom(
+    110,
+    0,
+    id(),
+    Sealed { commitment: bytearray.replicate(32, 1) },
+    types.Refund,
+  )
+  let tx2 = Transaction {
+    ..tx,
+    inputs: [own_input(Bidding), b1],
+    redeemers: [act(RecordReveal), r1],
+  }
+  spend(datum(Bidding), RecordReveal, tx2)
 }
