@@ -179,3 +179,13 @@ pub type GiltMintingAction {
 pub type PayoutTag {
   source: OutputReference,
 }
+
+/// The Gilt action a DAO proposal approves (`dao_treasury` withdraw
+/// redeemer). `loan_id: Some(id)` with `action = nft_name ++ cbor(redeemer)`
+/// for the loan's spent Auction (`61 ++ id`, cancel) or Collateral
+/// (`63 ++ id`, release) input; `loan_id: None` with
+/// `action = cbor(seed)` for a create (spec/gilt.md §4.17).
+pub type GiltAction {
+  loan_id: Option<ByteArray>,
+  action: ByteArray,
+}

@@ -433,17 +433,57 @@ within `sweep_delay_ms` of maturity (§7).
 ### 4.17 Smart-wallet and DAO helpers
 
 - **Demo 1.** `borrower = Script(wallet_auth)`. `wallet_auth` (param
-  `wallet_policy`) approves iff an input holding the wallet NFT is spent with
+  `wallet_policy`) approves iff an input holding the wallet NFT (any name
+  under `wallet_policy`, at `Script(wallet_policy)`) is spent with
   the library smart-wallet `Spend` redeemer, so M-of-N and rule scripts run.
   `payout` is the council's native 2-of-3 script address. The off-chain
   `sweepToWallet` batch moves funds from that address into the wallet with a
   library `Deposit` after funding, so Fund stays parallel and keeps its tags.
   The frontend refuses a smart-wallet script hash as `payout`.
 - **Demo 2.** `borrower = Script(dao_treasury)`. `dao_treasury` (params
-  `proposal_policy`, `treasury_wallet_policy`) approves iff the transaction
-  spends or references a winning library DAO proposal whose effect datum
-  `GiltAction { loan_id: Option<ByteArray>, action: ByteArray }` names this
-  action: the `seed` for create, the `loan_id` for cancel or release.
+  `proposal_policy`, `treasury_wallet_policy: Option<PolicyId>`,
+  `gilt_auction_policy`) takes the withdraw redeemer
+  `GiltAction { loan_id: Option<ByteArray>, action: ByteArray }` and approves
+  iff all of these hold:
+  - **Approved by a vote.** The library DAO binds a vote only to effect
+    script hashes (`ProposalDatum.results`); it has no effect datum. So the
+    action is bound through the effect hash. The approving option's effect
+    is the native script `RequireAnyOf [RequireAllOf [], RequireSignature
+    tag]`, with `tag = blake2b_224(own_hash ++ cbor(GiltAction))`. Its CBOR is
+    `8202828201808200581c ++ tag`, and its hash is
+    `blake2b_224(0x00 ++ that CBOR)`. The script always validates, so `tag`
+    serves only to identify the action. The adapter requires library
+    `am_i_the_winner(proposal_policy, effect_hash, tx)`. That is, exactly one
+    proposal input (NFT under `proposal_policy`, at `Script(proposal_policy)`)
+    is **spent** with `EndProposal { winner: Some(effect_hash) }`, which the
+    proposal validator checks against the tally.
+  - **One-shot.** This is the library's own execution flow. `EndProposal`
+    burns the proposal NFT, so a winning proposal authorizes exactly one
+    transaction. A referenced proposal does not count. Before `EndProposal`,
+    the effect's stake credential must be registered (otherwise the library
+    cannot end the poll).
+  - **The transaction does exactly that action.**
+    - `loan_id: Some(id)` (cancel, release):
+      - `action = name ++ cbor(r)`, for a spent input holding
+        `(gilt_auction_policy, name)` with quantity 1, where `name` is
+        `61 ++ id` (Auction UTxO, `CancelAuction`) or `63 ++ id` (Collateral
+        UTxO, `Release`) and `r` is its spend redeemer. The name is part of
+        the bytes because `CancelAuction` and `Release` encode to the same
+        `Data`.
+      - Every input carrying a `gilt_auction_policy` token, and every
+        `gilt_auction_policy` mint or burn, concerns only the names
+        `61/76/63 ++ id`.
+    - `loan_id: None` (create): `action = cbor(seed)`. That seed is spent, no
+      input carries a `gilt_auction_policy` token, and the
+      `gilt_auction_policy` mint is exactly
+      `{61 ++ blake2b_224(action): 1}` (= `auction_name(loan_id(seed))`).
+    - Because one withdrawal satisfies every `is_authorized` check in the
+      transaction, these isolation rules keep a second loan's borrower action
+      from riding on the vote.
+  - **Treasury wallet.** If `treasury_wallet_policy = Some(p)`, a wallet UTxO
+    of `p` is also spent with the smart-wallet `Spend` redeemer (the
+    `wallet_auth` rule), so funds and collateral leave the DAO's smart wallet
+    under its own rules.
 
 ## 5. Determinism & time
 
