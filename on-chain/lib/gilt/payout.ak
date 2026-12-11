@@ -3,7 +3,7 @@
 
 use aiken/collection/list
 use cardano/address.{Address}
-use cardano/assets.{lovelace_of}
+use cardano/assets.{AssetName, PolicyId, lovelace_of, quantity_of}
 use cardano/transaction.{InlineDatum, Output, OutputReference}
 use gilt/types.{PayoutTag}
 
@@ -20,6 +20,29 @@ pub fn paid_tagged(
     fn(o, acc) {
       if o.address == to && o.datum == InlineDatum(tag) {
         acc + lovelace_of(o.value)
+      } else {
+        acc
+      }
+    },
+  )
+}
+
+/// Quantity of `(policy, name)` in outputs to `to` carrying the inline datum
+/// `PayoutTag { source }`.
+pub fn asset_paid_tagged(
+  outputs: List<Output>,
+  to: Address,
+  source: OutputReference,
+  policy: PolicyId,
+  name: AssetName,
+) -> Int {
+  let tag: Data = PayoutTag { source }
+  list.foldl(
+    outputs,
+    0,
+    fn(o, acc) {
+      if o.address == to && o.datum == InlineDatum(tag) {
+        acc + quantity_of(o.value, policy, name)
       } else {
         acc
       }
