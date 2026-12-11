@@ -7,7 +7,6 @@ use aiken/collection/dict
 use aiken/collection/list
 use aiken/collection/pairs
 use aiken/primitive/bytearray
-use aiken/primitive/int
 use cardano/address.{Address, Script}
 use cardano/assets.{
   Assets, PolicyId, from_asset, lovelace_of, merge, quantity_of, tokens,
@@ -17,15 +16,16 @@ use cardano/transaction.{
   InlineDatum, Input, Output, OutputReference, Spend, Transaction,
 }
 use contracts_library/authorization.{is_authorized}
+use gilt/bids
 use gilt/manifest.{read_manifest, read_settings}
 use gilt/math.{auction_name, collateral_name, vault_name}
 use gilt/payout
 use gilt/time
 use gilt/types.{
-  AuctionAction, AuctionDatum, BidAction, BidDatum, Bidding, CancelAuction,
-  Cancelled, Close, CollateralDatum, CreateAuction, Failed, GiltManifest,
-  GiltParams, GiltVaultAction, GiltVaultDatum, Locked, RecordReveal, Reveal,
-  Revealing, Sealed, Settled, SweepLeftover, Terms,
+  AuctionAction, AuctionDatum, Bidding, CancelAuction, Cancelled, Close,
+  CollateralDatum, CreateAuction, Failed, GiltManifest, GiltParams,
+  GiltVaultAction, GiltVaultDatum, Locked, RecordReveal, Revealing, Settled,
+  SweepLeftover, Terms,
 }
 
 validator auction(manifest_policy: PolicyId) {
@@ -232,33 +232,6 @@ fn cancel(
 
 // ------------------------------------------------------------- RecordReveal
 
-fn outref_compare(a: OutputReference, b: OutputReference) -> Ordering {
-  when bytearray.compare(a.transaction_id, b.transaction_id) is {
-    Equal -> int.compare(a.output_index, b.output_index)
-    other -> other
-  }
-}
-
-fn is_sealed_bid_of(i: Input, m: GiltManifest, id: ByteArray) -> Bool {
-  if i.output.address.payment_credential == Script(m.bid) {
-    expect InlineDatum(raw) = i.output.datum
-    expect bd: BidDatum = raw
-    bd.loan_id == id && when bd.state is {
-      Sealed { .. } -> True
-      _ -> False
-    }
-  } else {
-    False
-  }
-}
-
-fn revealed_rate(self: Transaction, i: Input) -> Int {
-  expect Some(raw) = redeemer_of(self, i.output_reference)
-  expect action: BidAction = raw
-  expect Reveal { rate_bps, .. } = action
-  rate_bps
-}
-
 fn record_reveal(
   self: Transaction,
   m: GiltManifest,
@@ -272,20 +245,13 @@ fn record_reveal(
     Revealing { histogram } -> histogram
     _ -> fail
   }
-  let bids = list.filter(
-    self.inputs,
-    fn(i) { is_sealed_bid_of(i, m, d.loan_id) },
-  )
-  let sorted = list.sort(
-    bids,
-    fn(a, b) { outref_compare(a.output_reference, b.output_reference) },
-  )
+  let sorted = bids.sealed_sorted(self, m, d.loan_id)
   expect [_, ..] = sorted
   let after = list.foldl(
     sorted,
     before,
     fn(i, hist) {
-      let (next, _) = math.record(hist, revealed_rate(self, i))
+      let (next, _) = math.record(hist, bids.revealed_rate(self, i))
       next
     },
   )
