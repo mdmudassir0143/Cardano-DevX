@@ -348,6 +348,18 @@ current step name and mints the next, together with one coupon.
   interval_ms ≤ defaulted_at`.
 - `Advance` requires the coupon mint under `m.coupon_policy`. Burns are always
   admitted by the coupon policy.
+- The coupon is bound to the certificate actually advancing: the policy takes
+  the single certificate input at `Script(m.plb)` under `m.cip_policy`; its
+  datum's `loan_id` is the loan whose tag the coupon name must carry, and its
+  step is `k_in`. The policy requires the exact certificate burn of `k_in` and
+  mint of `k_out` under `m.cip_policy`. One positive coupon unit (one
+  certificate) per transaction; burns may accompany it.
+
+> **Note (schedule split).** Design §5.8 says "the final step pays `coupon +
+> lot`". The implementation splits it: **step N pays `coupon`; graduation
+> (§4.13) pays `lot`.** The principal is minted only by graduation, so it can
+> never be paid twice, matching the library (step coupons are interest, the
+> graduation coupon is the principal). `due(k)` is unchanged.
 
 ### 4.12 Redeem (burn-to-pay)
 
@@ -361,7 +373,8 @@ its NFT, address, `loan_id` and `paid`.
 ### 4.13 Graduate
 
 The holder retires a certificate at step `periods`: burn the certificate
-(`Retire`) and mint one coupon with `decode_coupon == lot`. The Vault
+(`Retire`) and mint one coupon with `decode_coupon(cert.loan_id, name) == lot`
+(graduation pays the principal only; step N already paid its `coupon`). The Vault
 reference shows `paid ≥ due(periods)` and Collateral is not `Defaulted`.
 There is no continuation.
 
