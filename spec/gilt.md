@@ -100,7 +100,7 @@ The **GiltManifest** is one UTxO at `manifest.hold` (always-fail) carrying the
 one-shot manifest NFT. Datum `GiltManifest { auction, bid, issuance,
 cip_policy, transfer, third_party, coupon_policy, vault, collateral,
 registry_node_cs, plb, settings_policy, settings_name }`. It is created once at
-deploy, together with the CIP-113 instrument registration, and read as a
+deploy, before the CIP-113 instrument registration (which reads it), and read as a
 reference input by every validator (`read_manifest`). Hashes in the manifest
 are therefore unforgeable by a keeper, which per-loan parameterization would
 not allow.
@@ -220,7 +220,7 @@ authorization, time and related tokens. Every continuation has an exact value
 | | |
 | --- | --- |
 | **Effect** | Deploy the CIP-113 core, the Settings instance, mint the manifest NFT (`manifest.manifest_nft`, one-shot on `seed`), create the GiltManifest UTxO at `manifest.hold`, and register the instrument once in the CIP-113 registry (`GiltMintingAction.Register`, frozen stance as in the library). |
-| **Rule** | The manifest is never spent. No per-loan registration exists. |
+| **Rule** | The manifest is never spent. No per-loan registration exists. The GiltManifest UTxO must exist **before** the bond registration transaction: `Register` reads it as a reference input (its `transfer` and `third_party` hashes pin the frozen stance), so the two cannot share one transaction. |
 
 ### 4.2 CreateAuction
 

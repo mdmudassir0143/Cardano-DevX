@@ -27,7 +27,7 @@
 use aiken/collection/dict
 use aiken/collection/list
 use cardano/address.{Address, Credential, Inline, Script, VerificationKey}
-use cardano/assets.{PolicyId, quantity_of, tokens}
+use cardano/assets.{PolicyId, from_asset, quantity_of, tokens, without_lovelace}
 use cardano/transaction.{InlineDatum, Input, Output, Transaction}
 use contracts_library/authorization.{is_authorized}
 use contracts_library/event_triggered/registry
@@ -144,7 +144,11 @@ fn validate_fund_cert(
     n > 0,
     exactly_n_certs(self, policy, certs_out, n),
     list.is_empty(certs_in),
-    match_certs(list.map(funded, fn(bd) { expected(self, m, bd) }), certs_out),
+    match_certs(
+      policy,
+      list.map(funded, fn(bd) { expected(self, m, bd) }),
+      certs_out,
+    ),
   }
 }
 
@@ -195,6 +199,8 @@ fn validate_retire(
   self: Transaction,
   params: MintingParams,
 ) -> Bool {
+  // gilt: the coupon policy is the manifest's (symmetry with Advance).
+  let m = read_manifest(self, params.manifest_policy)
   let referenced = registry.outputs_of(self.reference_inputs)
   expect [(policy, _)] = registry.governing(
     referenced,
@@ -209,6 +215,8 @@ fn validate_retire(
         dict.to_pairs(tokens(self.mint, policy)) == [
           Pair(schedule.step_name(k), -1),
         ],
+        // gilt: the coupon must be minted under m.coupon_policy.
+        d.cnt_policy == m.coupon_policy,
         single_coupon(self.mint, d.cnt_policy),
         authorized_spend(input.output, d, self, params),
       }
@@ -334,6 +342,7 @@ fn expected(
 /// Pair every expectation with a distinct step-`0` certificate output. With
 /// `exactly_n_certs` (as many outputs as expectations) this is a bijection.
 fn match_certs(
+  policy: PolicyId,
   wanted: List<(Address, CertificateDatum)>,
   certs: List<(Output, Int, CertificateDatum)>,
 ) -> Bool {
@@ -349,11 +358,20 @@ fn match_certs(
               k == 0,
               output.address == address,
               d == datum,
+              // The keeper builds Fund: the cert UTxO carries nothing but its
+              // one step-0 unit and ADA (no foreign token that could brick
+              // its transfer) and no reference script.
+              without_lovelace(output.value) == from_asset(
+                policy,
+                schedule.step_name(0),
+                1,
+              ),
+              output.reference_script == None,
             }
           },
         )
       is {
-        Some(remaining) -> match_certs(rest, remaining)
+        Some(remaining) -> match_certs(policy, rest, remaining)
         None -> False
       }
   }

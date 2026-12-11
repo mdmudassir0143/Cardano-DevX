@@ -18,9 +18,9 @@ use gilt/fixtures.{
 use gilt/math.{coupon, loan_id}
 use gilt/types.{
   Advance, AuctionDatum, BidAction, BidDatum, CollateralAction, CollateralDatum,
-  Defaulted, Fund, FundCert, GiltCertificateDatum, GiltMintingAction, Recover,
-  RecoverCert, Refund, Register, Retire, Revealed, Settled, Terms,
-  TriggerDefault,
+  Defaulted, Fund, FundCert, GiltCertificateDatum, GiltMintingAction, Phase,
+  Recover, RecoverCert, Refund, Register, Retire, Revealed, Revealing, Settled,
+  Terms, TriggerDefault,
 }
 use gilt_bond
 
@@ -80,19 +80,19 @@ fn terms() -> Terms {
 }
 
 fn loan_ref() -> Input {
-  fixtures.loan_input(
-    AuctionDatum {
-      loan_id: id(),
-      terms: terms(),
-      phase: Settled {
-        rate_bps: 500,
-        accepted: 4,
-        take_at_rate: 2,
-        coupon: coupon(lot, 500, interval_ms),
-        loan_start,
-      },
+  loan_ref_in(
+    Settled {
+      rate_bps: 500,
+      accepted: 4,
+      take_at_rate: 2,
+      coupon: coupon(lot, 500, interval_ms),
+      loan_start,
     },
   )
+}
+
+fn loan_ref_in(phase: Phase) -> Input {
+  fixtures.loan_input(AuctionDatum { loan_id: id(), terms: terms(), phase })
 }
 
 fn node_datum() -> RegistryNode {
@@ -365,6 +365,63 @@ test fund_cert_fails_without_bid_fund() fail {
   issue(FundCert, fund_tx([110], [cert_out(110, 0, good_datum())], 1, Refund))
 }
 
+fn fund_one_with(o: Output) -> Bool {
+  issue(FundCert, fund_tx([110], [o], 1, Fund))
+}
+
+test fund_cert_fails_extra_token() fail {
+  let o = cert_out(110, 0, good_datum())
+  fund_one_with(
+    Output { ..o, value: o.value |> merge(from_asset(#"f1", "brick", 1)) },
+  )
+}
+
+test fund_cert_fails_reference_script() fail {
+  let o = cert_out(110, 0, good_datum())
+  fund_one_with(Output { ..o, reference_script: Some(#"f2") })
+}
+
+test fund_cert_fails_forged_bid_wrong_address() fail {
+  let b = bid_in(110)
+  let forged = Input {
+    ..b,
+    output: Output {
+      ..b.output,
+      address: Address {
+        payment_credential: Script(#"f3"),
+        stake_credential: None,
+      },
+    },
+  }
+  let tx = fund_tx([110], [cert_out(110, 0, good_datum())], 1, Fund)
+  issue(FundCert, Transaction { ..tx, inputs: [forged, collateral_in()] })
+}
+
+test fund_cert_fails_bid_without_token() fail {
+  let b = bid_in(110)
+  let tokenless = Input {
+    ..b,
+    output: Output { ..b.output, value: from_lovelace(lot + 2_000_000) },
+  }
+  let tx = fund_tx([110], [cert_out(110, 0, good_datum())], 1, Fund)
+  issue(FundCert, Transaction { ..tx, inputs: [tokenless, collateral_in()] })
+}
+
+test fund_cert_fails_loan_not_settled() fail {
+  let tx = fund_tx([110], [cert_out(110, 0, good_datum())], 1, Fund)
+  issue(
+    FundCert,
+    Transaction {
+      ..tx,
+      reference_inputs: [
+        manifest_input(),
+        node_ref(),
+        loan_ref_in(Revealing { histogram: [Pair(300, 1)] }),
+      ],
+    },
+  )
+}
+
 test fund_cert_fails_commit_set() fail {
   let d = GiltCertificateDatum {
     ..good_datum(),
@@ -409,16 +466,25 @@ test advance_fails_foreign_coupon_policy() fail {
 
 // ------------------------------------------------------------------ Retire
 
+fn retire_tx(d: GiltCertificateDatum) -> Transaction {
+  Transaction {
+    ..transaction.placeholder,
+    reference_inputs: [manifest_input(), node_ref()],
+    inputs: [cert_in(1, 110, 3, d)],
+    mint: certs(3, -1) |> merge(coupon_mint(d.cnt_policy, 1)),
+    extra_signatories: [key(110)],
+  }
+}
+
 test retire_ok() {
+  issue(Retire, retire_tx(good_datum()))
+}
+
+test retire_fails_foreign_coupon_policy() fail {
+  let other = #"e9000000000000000000000000000000000000000000000000000000"
   issue(
     Retire,
-    Transaction {
-      ..transaction.placeholder,
-      reference_inputs: [manifest_input(), node_ref()],
-      inputs: [cert_in(1, 110, 3, good_datum())],
-      mint: certs(3, -1) |> merge(coupon_mint(cnt(), 1)),
-      extra_signatories: [key(110)],
-    },
+    retire_tx(GiltCertificateDatum { ..good_datum(), cnt_policy: other }),
   )
 }
 
@@ -441,6 +507,24 @@ test recover_cert_ok() {
 
 test recover_cert_requires_collateral_recover() fail {
   issue(RecoverCert, recover_tx(TriggerDefault))
+}
+
+test recover_cert_fails_other_loan_collateral() fail {
+  let other = fixtures.collateral_input(
+    CollateralDatum {
+      loan_id: loan_id(outref(2)),
+      phase: Defaulted { live: 2, defaulted_at: loan_start + 1 },
+    },
+  )
+  let tx = recover_tx(Recover)
+  issue(
+    RecoverCert,
+    Transaction { ..tx, inputs: [cert_in(1, 110, 2, good_datum()), other] },
+  )
+}
+
+test recover_cert_fails_wrong_step_burn_name() fail {
+  issue(RecoverCert, Transaction { ..recover_tx(Recover), mint: certs(1, -1) })
 }
 
 test recover_cert_fails_without_holder() fail {
