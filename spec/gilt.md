@@ -326,7 +326,8 @@ penalty(lot)` and `payout` receives ≥ `penalty(lot)`, each tagged. Bid token -
 
 Anyone. Spends the Vault with `Repay`; the continuation keeps address, NFT and
 `loan_id`, and `paid' = paid + gain` where `gain > 0` is the ADA actually
-added. No other assets are added. After default Repay is still accepted, as a
+added, and `paid' ≤ due(periods)`: over-repayment is refused. No other assets
+are added. After default Repay is still accepted, as a
 donation that helps coupon redemptions; it never reverses `Defaulted`. The
 demo repays from the smart wallet through its M-of-N spend path.
 
@@ -387,10 +388,10 @@ continuation has phase `Released` and min-ADA plus the NFT. This can happen
 before holders graduate, because the vault already holds everything owed.
 
 **SweepLeftover.** Spends the Vault. Requires Collateral `Defaulted { live: 0 }`
-or `Released`, and `lower_bound > loan_start + periods * interval_ms +
+only (there is no sweep for a `Released` loan), and `lower_bound > loan_start + periods * interval_ms +
 sweep_delay_ms`. Everything goes to `payout`, tagged, and the vault NFT is
 burned (admitted by the auction policy). Holders must claim and redeem
-within `sweep_delay_ms` of maturity (§8).
+within `sweep_delay_ms` of maturity (§7).
 
 ### 4.17 Smart-wallet and DAO helpers
 
@@ -465,7 +466,8 @@ within `sweep_delay_ms` of maturity (§8).
   read from the Loan state reference input. A holder-written datum cannot
   change it. Graduation equals `lot`.
 - **G13: Exact repay counter.** `Repay` increases `paid` by exactly the ADA added
-  to the vault and adds no other assets.
+  to the vault, keeps `paid' ≤ due(periods)` (over-repayment is refused) and adds
+  no other assets.
 - **G14: Default only when due.** Default requires some `k ≤ periods` past
   `loan_start + k * interval_ms + grace_ms` with `paid < due(k)`.
 - **G15: Pro-rata recovery.** Each Recover pays `share(remaining, live)`,
@@ -523,7 +525,7 @@ test list; the owning task adds any test not listed).
 | **Double satisfaction** | Payouts tagged with the source outref. | G10 | `refund_two_bids_one_untagged_output_fails`, `close_fails_collateral_untagged` |
 | **Certificate over-issuance** | At most `accepted` lots, one per winning bid, counted on the Collateral UTxO. | G11 | `fund_cert_fails_two_certs`, `fund_cert_fails_without_bid_fund`, `count_funding_fails_without_bid_fund` |
 | **Coupon rate forgery** | Rate read from Loan state, not the holder's datum. | G12 | `claim_fails_wrong_amount` |
-| **Repay counter inflation** | `paid` must equal the ADA actually added. | G13 | `repay_fails_paid_overstated` |
+| **Repay counter inflation** | `paid` must equal the ADA actually added and never exceed `due(periods)`. | G13 | `repay_fails_paid_overstated`, `repay_fails_above_due_n` |
 | **Premature default** | `due(k)` and the grace period. | G14 | `default_fails_within_grace`, `default_fails_when_paid_up` |
 | **Collateral drain** | Pro rata, remainder to the last holder. | G15 | `recover_pro_rata_3_holders_10_tokens`, `recover_fails_overtake` |
 | **Early collateral release** | Requires `paid ≥ due(periods)`. | G16 | `release_fails_underpaid_by_1` |
@@ -561,8 +563,9 @@ the funding cutoff (G24; `fund_fails_after_loan_start`,
   this is refused by the frontend and the off-chain builders, not by an on-chain
   check.
 - **Sweep delay.** After `loan_start + periods * interval_ms + sweep_delay_ms`
-  unredeemed vault ADA of a released or fully-recovered loan goes to `payout`.
-  Holders must redeem within that window.
+  unredeemed vault ADA of a defaulted loan whose certificates are all recovered
+  (`live == 0`) goes to `payout`. Holders must redeem within that window. A
+  released (fully repaid) loan's vault is never swept.
 - **Tie-break incentive.** Earlier revealers win ties at the margin; bidders
   should reveal promptly.
 - **No early repayment, variable rate, refinancing, partial-lot bids or
