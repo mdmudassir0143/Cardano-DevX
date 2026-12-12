@@ -33,7 +33,7 @@ export default function HomePage({ loans = fixtureLoans, now = TIP_TIME }: { loa
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-paper focus:p-2">
         Skip to content
       </a>
-      <header className="border-b border-guilloche bg-paper">
+      <header className="on-ink border-b border-guilloche/40 bg-ink text-paper">
         <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-x-8 gap-y-3 px-5 py-4 sm:px-8">
           <Link to="/" className="font-display text-h2 leading-none font-semibold" aria-label="Gilt home">
             Gilt
@@ -53,8 +53,8 @@ export default function HomePage({ loans = fixtureLoans, now = TIP_TIME }: { loa
       <main id="main">
         <Hero loan={hero} example />
         <Ticker loans={loans} />
-        <Stats loans={loans} />
         <OpenAuctions loans={loans} now={now} />
+        <Stats loans={loans} />
         <WhySealed />
         <Audience />
         <Specimen loan={specimenLoan} />
