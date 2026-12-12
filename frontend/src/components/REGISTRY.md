@@ -29,3 +29,11 @@ registry network access. Registries are declared in `frontend/components.json`:
 
 - Wallet connection uses our own CIP-30 context, not `@meshsdk/react` (keeps the landing route and shell Mesh-free).
 - `kokonutui/action-search-bar.tsx` was restyled in place: zinc and dark-mode classes replaced with palette tokens, 6 px radius, Plex Sans. The closed state is the visible "Search loans" trigger with a ⌘K hint.
+
+## Borrow page additions (F5)
+
+| Component | Source | Pulled | Used for | Local changes |
+|---|---|---|---|---|
+| `ui/transition-panel.tsx` | https://motion-primitives.com/c/transition-panel.json | 2026-12-12 | The three borrow steps | type-only imports |
+| `watermelon/floating-input.tsx` | https://registry.watermelon.sh/r/floating-input-base.json | 2026-12-12 | Every borrow field | controlled value, hint and error text with aria links, unit suffix, palette colours, 6 px radius |
+| `charts/gantt/*` (`@bklit/gantt-chart`, with `x-axis-hover`, `date-ranges`, `use-category-slots`, `weekends`, `deadline`, `legend/legend-context`) | https://ui.bklit.com/r/gantt-chart.json | 2026-12-12 | Coupon schedule beside the table | scales `quarter` (120 days) and `year` (400 days) added for multi-month schedules; the legend and tooltip-only dependencies that need `@base-ui/react` were not pulled |

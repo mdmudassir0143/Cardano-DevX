@@ -8,6 +8,7 @@ import Landing from "../routes/Landing";
 const AppLayout = lazy(() => import("./AppLayout"));
 const Empty = lazy(() => import("../routes/Empty"));
 const AuctionPage = lazy(() => import("../routes/auction/AuctionPage"));
+const BorrowPage = lazy(() => import("../routes/borrow/BorrowPage"));
 const DevStage = import.meta.env.DEV ? lazy(() => import("../routes/DevStage")) : null;
 
 const Page = ({ title }: { title: string }) => <Empty title={title} />;
@@ -22,7 +23,7 @@ export function App({ env }: { env?: AppEnv }) {
         <Route element={<AppLayout env={env} />}>
           <Route path="/auctions" element={<Page title="Auctions" />} />
           <Route path="/auction/:loanId" element={<AuctionPage />} />
-          <Route path="/borrow" element={<Page title="Borrow" />} />
+          <Route path="/borrow" element={<BorrowPage />} />
           <Route path="/loan/:loanId" element={<LoanPage />} />
           <Route path="/portfolio" element={<Page title="Portfolio" />} />
           <Route path="*" element={<Page title="Page not found" />} />
