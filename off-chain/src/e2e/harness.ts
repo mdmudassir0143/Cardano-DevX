@@ -154,12 +154,67 @@ export async function send(
     } catch (err) {
       const m = errText(err);
       if (attempt < 4 && /BadInputsUTxO|ValueNotConservedUTxO|UnknownTransactionInput|already been spent/i.test(m)) {
+        // The inputs may be gone because this very transaction landed (a
+        // resubmission, or a lost acknowledgement): that is success, and
+        // rebuilding would perform the action a second time.
+        if (await onChain(r.txHash)) return { hash: r.txHash, r };
         await sleep(2_000);
         continue;
       }
       throw err;
     }
   }
+}
+
+/** Is `txHash` in a block (its outputs indexed)? Polls briefly for indexer lag. */
+async function onChain(txHash: string): Promise<boolean> {
+  for (let i = 0; i < 3; i++) {
+    try {
+      if ((await providerOf().fetchUTxOs(txHash)).length > 0) return true;
+    } catch {
+      // not indexed
+    }
+    await sleep(1_000);
+  }
+  return false;
+}
+
+/**
+ * A view of the chain in which `edit` rewrites the UTxOs the provider
+ * returns. Builders run their off-chain pre-checks and the local evaluator
+ * against this view, while the node validates the real UTxOs: a way to
+ * hand-build a transaction the builder would refuse and see the node reject it.
+ */
+export function spoofedEnv(env: ChainEnv, edit: (u: UTxO) => UTxO): ChainEnv {
+  const real = env.provider;
+  const provider = new Proxy(real, {
+    get(target, prop, receiver) {
+      if (prop === "fetchUTxOs" || prop === "fetchAddressUTxOs") {
+        return async (...args: unknown[]) => {
+          const f = (target as unknown as Record<string, (...a: unknown[]) => Promise<UTxO[]>>)[prop];
+          return (await f.apply(target, args)).map(edit);
+        };
+      }
+      const v = Reflect.get(target, prop, receiver);
+      return typeof v === "function" ? v.bind(target) : v;
+    },
+  });
+  return { ...env, provider };
+}
+
+/** How the node reports a phase-2 (Plutus script) failure of a submitted transaction. */
+export const SCRIPT_FAILURE = /PlutusFailure|ValidationTagMismatch|FailedUnexpectedly|ScriptFailure/;
+
+/** Sign and submit `r` expecting the node to reject it in phase 2 (a script failure); returns the node's message. */
+export async function nodeRejects(r: BuiltResult, ...signers: E2EWallet[]): Promise<string> {
+  let tx = r.txHex;
+  for (const s of signers) tx = await s.mesh.signTx(tx, true);
+  try {
+    await providerOf().submitTx(tx);
+  } catch (err) {
+    return errText(err);
+  }
+  throw new Error(`the node accepted ${r.txHash}, expected a script failure`);
 }
 
 // -------------------------------------------------------------- time

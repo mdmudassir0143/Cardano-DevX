@@ -5,6 +5,7 @@
 // council's native 2-of-3 address and `sweepToWallet` moves it into the
 // wallet with a library `Deposit`; part of the repayment leaves the wallet
 // through its M-of-N `Spend`.
+// Refusals: none asserted here (positive paths only).
 
 import {
   launchParts,
@@ -26,7 +27,7 @@ import { describeDevnet } from "./suite.js";
 import { type SmartWalletAuth } from "../gilt/auction.js";
 import { fee, coupon as couponOf, due } from "../gilt/math.js";
 import { readCollateral, readVault, releaseCollateral, repay } from "../gilt/loan.js";
-import { buildTx } from "../gilt/tx.js";
+import { buildTx, readAuction } from "../gilt/tx.js";
 import { councilAddress, councilScript, sweepToWallet } from "../gilt/wallet.js";
 import { close, commitAndReveal, createLoan, crankUntilIdle } from "./flow.js";
 import {
@@ -134,7 +135,6 @@ describeDevnet("e2e 8: smart-wallet borrower", { timeout: SCENARIO_TIMEOUT_MS },
       over: { payout: councilAddr },
     });
     // The borrower credential is the adapter; the wallet is unchanged.
-    const { readAuction } = await import("../gilt/tx.js");
     const a = await readAuction(dv.d, dv.env, loan.loanId);
     expect(a.datum.terms.borrower).toEqual({ kind: "script", hash: walletAuthHash });
     expect(lovelace([await walletUtxo()])).toBeGreaterThan(0n);

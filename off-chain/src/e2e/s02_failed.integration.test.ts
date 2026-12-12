@@ -1,5 +1,6 @@
 // Scenario 2: under the minimum fill. One lot revealed against min_fill 2:
 // Close fails the auction, the collateral and every lot go back in full.
+// Refusals: none asserted here (positive paths only).
 
 import { beforeAll, expect, it } from "vitest";
 

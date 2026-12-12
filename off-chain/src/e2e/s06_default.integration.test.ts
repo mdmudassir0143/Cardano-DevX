@@ -4,6 +4,9 @@
 // redeems against whatever the vault holds; step 3 fell due after the
 // default and its claim fails. Four recovers split 10_003 collateral tokens 2500, 2501,
 // 2501, 2501, and the leftover sweep pays the borrower.
+// Refusals (builder-side): default while step 1 is covered, claim k=3 after the
+// default. Validator side: Aiken collateral.test.ak default_fails_when_paid_up /
+// default_fails_within_grace, gilt_coupon_vault.test.ak claim_due_after_default_fails.
 
 import { beforeAll, expect, it } from "vitest";
 

@@ -1,5 +1,6 @@
 // Scenario 1: happy path (clearing, marginal tie, funding) and 1b
 // (undersubscribed: every revealed lot wins at the highest rate).
+// Refusals: none asserted here (positive paths only).
 
 import { beforeAll, expect, it } from "vitest";
 

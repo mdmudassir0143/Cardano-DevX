@@ -1,15 +1,19 @@
 // Scenario 10: the protocol is paused through Settings. Pause blocks only
 // CreateAuction and bid commits (spec G19): every exit still works (cancel,
-// refund, repay, claim, default, recover).
+// refund, repay, claim, default, recover). Both refusals are asserted at the
+// builder (pause pre-check); CreateAuction is also hand-built past the
+// pre-check and rejected by the node (auction policy). The commit refusal's
+// validator side is Aiken `bid.test.ak: mint_bid_fails_when_paused`.
 
-import { applyParts, proposeParts, settingsTypedScript } from "@contracts-library/meshjs";
-import type { PartEntry } from "@meshsdk/core";
+import { applyParts, proposeParts, settingsDatumToData, settingsTypedScript } from "@contracts-library/meshjs";
+import { deserializeDatum, type PartEntry, serializeData } from "@meshsdk/core";
 import { beforeAll, expect, it } from "vitest";
 
 import { describeDevnet } from "./suite.js";
 
 import { cancelAuction, commitBids, createAuction } from "../gilt/auction.js";
 import { protocolSettingsToData } from "../gilt/datum.js";
+import { blake2b256 } from "../gilt/hash.js";
 import { claimCoupon, readCollateral, readVault, recover, repay, triggerDefault } from "../gilt/loan.js";
 import { coupon as couponOf, due } from "../gilt/math.js";
 import { buildTx, readSettings } from "../gilt/tx.js";
@@ -18,10 +22,14 @@ import {
   type Devnet,
   LOT,
   lovelace,
+  mintTestToken,
+  nodeRejects,
   now,
   quantity,
   rejects,
   SCENARIO_TIMEOUT_MS,
+  SCRIPT_FAILURE,
+  spoofedEnv,
   send,
   setupDevnet,
   T,
@@ -58,7 +66,6 @@ describeDevnet("e2e 10: paused", { timeout: SCENARIO_TIMEOUT_MS }, () => {
     const proposed = await readSettings(dv.d, dv.env);
     const nextApply = validFrom + 10_000;
     await waitUntil(nextApply);
-    const { deserializeDatum } = await import("@meshsdk/core");
     const raw = deserializeDatum<{ fields: unknown[] }>(proposed.utxo.output.plutusData!);
     const na = (raw.fields[2] as { fields: { int: number }[] }).fields[0].int;
     await waitUntil(Number(na));
@@ -82,7 +89,30 @@ describeDevnet("e2e 10: paused", { timeout: SCENARIO_TIMEOUT_MS }, () => {
 
     await pause();
 
-    expect(await rejects(createAuction(dv.d, borrower, { ...open.terms, commitDeadline: (await now()) + T.commit, revealDeadline: (await now()) + T.commit + T.reveal }, { kind: "key" }, dv.env))).toMatch(/paused/);
+    const t0 = await now();
+    const fresh = { ...open.terms, payout: borrower.address, commitDeadline: t0 + T.commit, revealDeadline: t0 + T.commit + T.reveal };
+    expect(await rejects(createAuction(dv.d, borrower, fresh, { kind: "key" }, dv.env))).toMatch(/paused/);
+    // Bypass the pre-check: build against a view whose Settings datum says
+    // unpaused. The node reads the real (paused) Settings and the auction
+    // policy rejects the mint.
+    const unit = await mintTestToken(borrower, "PAUSEDCOLL", 10n, dv.env);
+    const settingsUnit = dv.d.settingsPolicy + dv.d.settings.settingsTokenName;
+    const unpaused = serializeData(
+      settingsDatumToData({ current: protocolSettingsToData({ ...dv.params, paused: false }), next: null, nextApply: null }),
+    );
+    const spoof = spoofedEnv(dv.env, (u) =>
+      u.output.amount.some((a) => a.unit === settingsUnit) ? { ...u, output: { ...u.output, plutusData: unpaused, dataHash: blake2b256(unpaused) } } : u,
+    );
+    const forged = await createAuction(
+      dv.d,
+      borrower,
+      { ...fresh, collateral: { policy: unit.slice(0, 56), name: unit.slice(56), quantity: 10n } },
+      { kind: "key" },
+      spoof,
+    );
+    const rejection = await nodeRejects(forged, borrower);
+    console.log(`[node] ${rejection.slice(0, 400)}`);
+    expect(rejection).toMatch(SCRIPT_FAILURE);
     expect(await rejects(commitBids(dv.d, l3, open.loanId, [{ rateBps: 500, salt: salt() }], dv.env))).toMatch(/paused/);
 
     // Exits: the borrower of the open auction cancels; its sealed bids refund in full.

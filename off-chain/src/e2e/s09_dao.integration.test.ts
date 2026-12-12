@@ -5,6 +5,7 @@
 // adapter, and mints the auction whose borrower is `Script(dao_treasury)`.
 // The DAO lifecycle follows the library's own devnet e2e (contracts-library
 // offchain/meshjs/e2e/test/dao.e2e.test.ts).
+// Refusals: none asserted here (positive paths only).
 
 import {
   acceptDraftParts,

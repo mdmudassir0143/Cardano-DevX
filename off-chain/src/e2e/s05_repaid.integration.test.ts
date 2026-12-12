@@ -2,13 +2,15 @@
 // holders claim and redeem every coupon (k = 1..3), graduate for the
 // principal and redeem it; the borrower releases the collateral. Per spec
 // §4.16 there is no leftover sweep for a Released loan: the sweep is refused.
+// Refusals: the sweep of a Released loan is a builder refusal; validator side: Aiken
+// gilt_coupon_vault.test.ak sweep_fails_when_released.
 
 import { beforeAll, expect, it } from "vitest";
 
 import { describeDevnet } from "./suite.js";
 
 import { claimCoupon, graduate, readCollateral, readVault, redeemCoupons, releaseCollateral, repay, sweepLeftover } from "../gilt/loan.js";
-import { due } from "../gilt/math.js";
+import { coupon as couponOf, due } from "../gilt/math.js";
 import { certsOf, couponsOf, fundedLoan } from "./flow.js";
 import {
   type Devnet,
@@ -40,7 +42,7 @@ describeDevnet("e2e 5: full repay", { timeout: SCENARIO_TIMEOUT_MS }, () => {
     expect(loan.clearing).toEqual({ kind: "clear", rateBps: 600, accepted: 4, takeAtRate: 2 });
     expect(loan.funded).toBe(4);
     const vault0 = await readVault(dv.d, dv.env, loan.loanId);
-    const coupon = (await import("../gilt/math.js")).coupon(LOT, 600, BigInt(T.interval));
+    const coupon = couponOf(LOT, 600, BigInt(T.interval));
     const owed = due(T.periods, T.periods, 4, coupon, LOT);
 
     await send(() => repay(dv.d, borrower, loan.loanId, owed, { kind: "key" }, dv.env), borrower);

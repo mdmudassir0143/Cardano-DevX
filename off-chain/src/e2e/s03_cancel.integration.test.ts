@@ -1,5 +1,6 @@
 // Scenario 3: the borrower cancels during the commit window; sealed bids
 // are refunded in full (no penalty) and the collateral returns.
+// Refusals: none asserted here (positive paths only).
 
 import { beforeAll, expect, it } from "vitest";
 

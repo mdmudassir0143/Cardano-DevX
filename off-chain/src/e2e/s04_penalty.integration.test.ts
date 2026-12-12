@@ -1,6 +1,7 @@
 // Scenario 4: one bid is never revealed. After the reveal deadline it
 // settles: the lender gets the bid back less the penalty, the borrower
 // (payout) gets the penalty, each tagged with the bid.
+// Refusals: none asserted here (positive paths only).
 
 import { beforeAll, expect, it } from "vitest";
 
@@ -35,7 +36,6 @@ describeDevnet("e2e 4: unrevealed bid", { timeout: SCENARIO_TIMEOUT_MS }, () => 
     const pen = penalty(LOT, dv.params.penaltyBps);
     const bidLovelace = LOT + 2_000_000n;
     expect(lovelace(await utxosAt(l2.address)) - l2Before).toBe(bidLovelace - pen);
-    expect(bidLovelace - pen).toBeGreaterThanOrEqual(LOT - pen);
     const toBorrower = (await outputsOf(hash, borrower.address)).filter(
       (u) => u.output.plutusData && parsePayoutTag(u.output.plutusData).source.txHash === sealed.ref.txHash,
     );
