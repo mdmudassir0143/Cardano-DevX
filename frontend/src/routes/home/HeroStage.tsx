@@ -22,8 +22,9 @@ export const MORE_SETS: StageSet[] = [
 
 const VW = 760;
 const ROWS = 6;
-const ROW = 64;
+const AVAIL = 6 * 64;
 const Y0 = 20;
+const VH = Y0 + AVAIL + 12;
 const BX = 96;
 const BAR_END = 530;
 const BH = 38;
@@ -48,18 +49,20 @@ function layout(input: ClearingInput) {
   const c = given ? ("fail" in given ? ({ kind: "fail" } as const) : ({ kind: "clear", ...given } as const)) : clear(hist, input.targetLots, input.minFillLots);
   const rateBps = c.kind === "clear" ? c.rateBps : null;
   const accepted = c.kind === "clear" ? c.accepted : 0;
-  const vh = Y0 + Math.max(4, rates.length) * ROW + 12;
-  const rowTop = (k: number) => Y0 + k * ROW;
+  const n = Math.max(1, rates.length);
+  const r = Math.min(82, AVAIL / n);
+  const rowTop = (k: number) => Y0 + (AVAIL - n * r) / 2 + k * r;
+  const barDy = (r - 8 - BH) / 2;
   const maxN = Math.max(1, ...hist.slice(0, ROWS).map(([, n]) => n));
   const bw = Math.min(150, (BAR_END - BX - (maxN - 1) * 6) / maxN);
   const bids: Bid[] = [];
   hist.slice(0, ROWS).forEach(([rate, n], row) => {
-    for (let col = 0; col < n; col++) bids.push({ rate, row, col, win: false, x: BX + col * (bw + 6), y: rowTop(row) + 10 });
+    for (let col = 0; col < n; col++) bids.push({ rate, row, col, win: false, x: BX + col * (bw + 6), y: rowTop(row) + barDy });
   });
   // Lowest rates win first; ties fill in arrival order.
   [...bids].sort((a, b) => a.rate - b.rate || a.col - b.col).slice(0, accepted).forEach((b) => (b.win = true));
   const clearRow = rateBps === null ? -1 : rates.indexOf(rateBps);
-  return { vh, rates, bids, rateBps, accepted, clearRow, rowTop, target: input.targetLots, bw, counts: hist.slice(0, ROWS).map(([, n]) => n) };
+  return { r, rates, bids, rateBps, accepted, clearRow, rowTop, target: input.targetLots, bw, counts: hist.slice(0, ROWS).map(([, n]) => n) };
 }
 
 function reduced() {
@@ -92,10 +95,10 @@ function Stage({ set, still, funded, onDone, onReadout }: { set: StageSet; still
     const q = (s: string) => Array.from(el.querySelectorAll<SVGElement>(s));
     const final: Readout = { phase: 3, bids: N, lots: g.accepted, rate: g.rateBps ?? 0, funded: g.accepted };
     const topRate = g.rates[0] ?? 0;
-    const lineY = (k: number) => g.rowTop(k) + 56;
+    const lineY = (k: number) => g.rowTop(k) + g.r - 8;
     const tl = createTimeline({ autoplay: false, defaults: { ease: "out(3)" } });
     utils.set(q(".bar,.barg,.tok,.frag"), { opacity: 0 });
-    utils.set(q(".mv"), { x: -(BX + 160), rotate: -10 });
+    q(".mv").forEach((m, i) => utils.set(m, { y: -(g.bids[i].y + BH + 24), opacity: 0 }));
     utils.set(q(".line"), { opacity: 0, y: lineY(0) });
     utils.set(q(".shine"), { x: -90 });
     utils.set(q(".tcol"), { opacity: 0.5 });
@@ -108,7 +111,8 @@ function Stage({ set, still, funded, onDone, onReadout }: { set: StageSet; still
     tl.call(() => onReadout({ phase: 0, bids: 0, lots: 0, rate: topRate, funded: 0 }), 0);
     g.bids.forEach((_, i) => {
       const at = 200 + i * 240;
-      tl.add(q(".mv")[i], { x: 0, rotate: 0, duration: 800, ease: spring({ bounce: 0.28, duration: 700 }) }, at);
+      tl.add(q(".mv")[i], { opacity: 1, duration: 160, ease: "linear" }, at);
+      tl.add(q(".mv")[i], { y: 0, duration: 800, ease: spring({ bounce: 0.3, duration: 700 }) }, at);
       tl.call(() => onReadout({ phase: 0, bids: i + 1, lots: 0, rate: topRate, funded: 0 }), at + 120);
     });
     const tR = 200 + N * 240 + 900;
@@ -200,25 +204,25 @@ function Stage({ set, still, funded, onDone, onReadout }: { set: StageSet; still
     </pattern>
   );
   return (
-    <svg ref={(n) => { root.current = n; measure(n as unknown as HTMLElement); }} viewBox={`0 0 ${VW} ${g.vh}`} className="block h-auto w-full overflow-visible" aria-hidden="true" focusable="false">
+    <svg ref={(n) => { root.current = n; measure(n as unknown as HTMLElement); }} viewBox={`0 0 ${VW} ${VH}`} className="block h-auto w-full overflow-hidden" aria-hidden="true" focusable="false">
       <defs>
         {hatch("hi", "#ECEFE8", 0.1, "#ECEFE8", 0.72)}
         {hatch("hg", "#B8913A", 0.45, "#E3C878", 0.95)}
       </defs>
       {g.rates.map((r, k) => (
         <g key={r}>
-          {k % 2 === 0 && <rect x="0" y={g.rowTop(k)} width="610" height={ROW} fill="#ECEFE8" opacity="0.045" />}
-          <text x="10" y={g.rowTop(k) + 34} fontSize={fs} fill="#ECEFE8" style={{ fontFamily: "var(--font-condensed)" }}>
+          {k % 2 === 0 && <rect x="0" y={g.rowTop(k)} width="610" height={g.r} fill="#ECEFE8" opacity="0.045" />}
+          <text x="10" y={g.rowTop(k) + (g.r - 8) / 2 + 5} fontSize={fs} fill="#ECEFE8" style={{ fontFamily: "var(--font-condensed)" }}>
             {formatRate(r)}
           </text>
-          <text x="600" y={g.rowTop(k) + 34} fontSize={fs} textAnchor="end" fill="#9DB8B1" style={{ fontFamily: "var(--font-condensed)" }}>
+          <text x="600" y={g.rowTop(k) + (g.r - 8) / 2 + 5} fontSize={fs} textAnchor="end" fill="#9DB8B1" style={{ fontFamily: "var(--font-condensed)" }}>
             {g.counts[k]}
           </text>
-          <line x1="0" x2="610" y1={g.rowTop(k) + ROW} y2={g.rowTop(k) + ROW} stroke={GREEN} strokeWidth="0.6" opacity="0.7" />
+          <line x1="0" x2="610" y1={g.rowTop(k) + g.r} y2={g.rowTop(k) + g.r} stroke={GREEN} strokeWidth="0.6" opacity="0.7" />
         </g>
       ))}
       <g className="tcol">
-        <rect className="chip-edge" x={PANEL.x} y={Y0} width={PANEL.w} height={g.vh - Y0 - 12} rx="6" fill="#0c1a2d" stroke={GREEN} strokeWidth="1" />
+        <rect className="chip-edge" x={PANEL.x} y={Y0} width={PANEL.w} height={AVAIL} rx="6" fill="#0c1a2d" stroke={GREEN} strokeWidth="1" />
         <text x={PANEL.x + 12} y={Y0 + 26} fontSize={fs * 0.9} fill="#9DB8B1" style={{ fontFamily: "var(--font-sans)", fontWeight: 500 }}>
           Treasury
         </text>
@@ -286,9 +290,9 @@ export function HeroStage({ first }: { first: StageSet }) {
   const phase = r.phase;
   return (
     <figure role="img" aria-label={label} className="m-0 text-paper">
-      <div aria-hidden="true" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-paper/12 px-4 py-3 sm:px-5">
+      <div aria-hidden="true" className="flex flex-col items-start gap-2 border-b border-paper/12 px-4 py-3 sm:h-[3.4rem] sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5 sm:py-0">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="truncate font-display text-lead font-semibold">{set.name ?? "Northgate treasury"}</span>
+          <span className="max-w-[16rem] truncate font-display text-lead font-semibold sm:max-w-none">{set.name ?? "Northgate treasury"}</span>
           <span className={`shrink-0 rounded-full border px-2.5 py-0.5 text-caption transition-colors duration-300 ${phase === 3 ? "border-gilt-light/70 text-gilt-light" : phase === 2 ? "border-paper/60 text-paper" : "border-verdigris-light/60 text-verdigris-light"}`}>{PILL[phase]}</span>
         </div>
         <ol className="flex items-center gap-1.5 text-[0.7rem] sm:gap-2">
@@ -304,22 +308,22 @@ export function HeroStage({ first }: { first: StageSet }) {
         <Stage key={`${idx}-${still}`} set={set} still={still} funded={r.funded} onDone={() => setIdx((n) => n + 1)} onReadout={setR} />
       </div>
       <div aria-hidden="true" className="mt-3 flex items-end justify-between gap-4 border-t border-paper/12 px-4 py-4 sm:px-5">
-        <div className="min-h-[3.4rem]">
+        <div className="h-[5.6rem] overflow-hidden sm:h-[3.8rem]">
           {phase === 0 && (
             <>
-              <p className="font-display text-h2 leading-none font-semibold tabular-nums">{r.bids} sealed bids</p>
+              <p className="font-display text-h3 leading-none font-semibold sm:text-h2 tabular-nums">{r.bids} sealed bids</p>
               <p className="mt-1.5 text-caption text-guilloche-light">Each lender locks funds and hides a rate.</p>
             </>
           )}
           {phase === 1 && (
             <>
-              <p className="font-display text-h2 leading-none font-semibold">Seals open</p>
+              <p className="font-display text-h3 leading-none font-semibold sm:text-h2">Seals open</p>
               <p className="mt-1.5 text-caption text-guilloche-light">Each bid takes its rate on the ladder.</p>
             </>
           )}
           {phase === 2 && (
             <>
-              <p className="font-display text-h2 leading-none font-semibold text-gilt-light">
+              <p className="font-display text-h3 leading-none font-semibold sm:text-h2 text-gilt-light">
                 <AnimatedNumber value={r.rate} format={formatRate} springOptions={{ stiffness: 90, damping: 22 }} />
               </p>
               <p className="mt-1.5 text-caption text-guilloche-light tabular-nums">
@@ -329,7 +333,7 @@ export function HeroStage({ first }: { first: StageSet }) {
           )}
           {phase === 3 && (
             <>
-              <p className="font-display text-h2 leading-none font-semibold text-gilt-light tabular-nums">{g.rateBps === null ? "No clearing rate" : `${lent(g.accepted)} lent at ${formatRate(g.rateBps)}`}</p>
+              <p className="font-display text-h3 leading-none font-semibold sm:text-h2 text-gilt-light tabular-nums">{g.rateBps === null ? "No clearing rate" : `${lent(g.accepted)} lent at ${formatRate(g.rateBps)}`}</p>
               <p className="mt-1.5 text-caption text-guilloche-light">{g.rateBps === null ? "Minimum fill not reached. Bids are refunded." : "Winning lots become bond certificates."}</p>
             </>
           )}

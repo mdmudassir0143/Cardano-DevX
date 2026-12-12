@@ -12,13 +12,13 @@ export function Footer() {
   return (
     <footer className="on-ink bg-ink text-paper">
       <GuillocheRule />
-      <div className="mx-auto grid max-w-[1280px] gap-10 px-5 py-14 sm:px-8 md:grid-cols-[minmax(0,1fr)_auto]">
+      <div className="mx-auto grid max-w-[1280px] gap-10 px-5 py-14 sm:px-8 md:grid-cols-2">
         <div>
           <p className="font-display text-h1 leading-none">Gilt</p>
           <p className="mt-4 max-w-[44ch] text-guilloche-light">Sealed-bid auctions for treasury loans on Cardano.</p>
           <p className="mt-8 text-guilloche-light">Built by Bright Shadow, Mohammad Mudassir</p>
         </div>
-        <div className="md:text-right">
+        <div>
           <nav aria-label="Project">
             <ul className="space-y-2">
               {LINKS.map(([l, h]) => (

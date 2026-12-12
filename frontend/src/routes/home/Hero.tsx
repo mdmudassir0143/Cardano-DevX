@@ -70,7 +70,7 @@ export function Hero({ loan, example = false }: Props) {
         <div className="relative lg:-mr-[max(2rem,calc((100vw-1280px)/2+2rem))] lg:pb-6">
           <div aria-hidden="true" className="absolute inset-0 hidden translate-x-6 -translate-y-5 rounded-[10px] border border-paper/10 bg-paper/[0.035] lg:block" />
           <div aria-hidden="true" className="absolute inset-0 hidden translate-x-3 -translate-y-2.5 rounded-[10px] border border-paper/10 bg-paper/[0.05] lg:block" />
-          <div className="relative rounded-[10px] border border-paper/20 bg-[#10223a] shadow-[0_50px_90px_-30px_rgba(0,0,0,0.75)] lg:pr-8">
+          <div className="relative overflow-hidden rounded-[10px] border border-paper/20 bg-[#10223a] shadow-[0_50px_90px_-30px_rgba(0,0,0,0.75)] lg:pr-8">
             <HeroStage first={first} />
           </div>
         </div>

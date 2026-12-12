@@ -26,7 +26,7 @@ export function PaidVsDue({ m, now }: { m: LoanModel; now: number }) {
   const clipped = rows[rows.length - 1]!.due > peak * 3;
   const lateGrace = rows.filter((r) => r.grace);
   return (
-    <section aria-labelledby="paid-due-title" className="paper-surface on-paper print-edge rounded-paper p-6">
+    <section aria-labelledby="paid-due-title" className="h-full paper-surface on-paper print-edge rounded-paper p-6">
       <HatchDefs />
       <h2 id="paid-due-title" className="text-h3">
         Paid against due

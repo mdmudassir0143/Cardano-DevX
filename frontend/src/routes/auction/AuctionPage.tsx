@@ -84,8 +84,8 @@ export default function AuctionPage() {
     <div className="flex flex-col gap-6">
       <PhaseHeader name={name} loanId={loanId} stage={stage} deadline={nextDeadline(datum, stage)} now={now} />
       <StaleNotice {...(stale?.error ? { error: stale.error } : {})} staleSeconds={stale?.staleSeconds ?? 0} hasData />
-      <div className="grid gap-8 xl:grid-cols-[17rem_minmax(0,1fr)_19rem]">
-        <div className="order-2 xl:order-1">
+      <div className="grid items-stretch gap-8 xl:grid-cols-[17rem_minmax(0,1fr)_19rem]">
+        <div className="order-2 xl:order-1 xl:h-full">
           <Prospectus datum={datum} {...(funded !== undefined ? { funded } : {})} />
         </div>
         <div className="order-1 flex min-w-0 flex-col gap-8 xl:order-2">
