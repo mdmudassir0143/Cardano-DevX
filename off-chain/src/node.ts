@@ -11,6 +11,8 @@ import {
   YaciProvider,
 } from "@meshsdk/core";
 
+import { keylessKoios } from "./koios.js";
+
 // Node-only helpers: reading configuration from the environment and wiring up
 // a provider + wallet. Importing this in a browser bundle would pull in
 // `node:fs` (via dotenv); frontends import the package root ("." →
@@ -123,7 +125,7 @@ export function createProvider(config: ProviderConfig): ChainProvider {
       ? new YaciProvider(config.url, config.adminUrl)
       : new YaciProvider(config.url);
   }
-  if (config.kind === "koios") return new KoiosProvider(config.url);
+  if (config.kind === "koios") return keylessKoios(config.url);
   // A URL (not a project id) selects Mesh's custom-endpoint mode.
   return new BlockfrostProvider(config.url);
 }

@@ -1,6 +1,7 @@
 import { KoiosProvider } from "@meshsdk/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { keylessKoios } from "./koios.js";
 import { createProvider, loadEnv } from "./node.js";
 
 const KEYS = ["CARDANO_NETWORK", "MNEMONIC", "INDEXER_URL", "YACI_ADMIN_URL", "DEMETER_API_KEY", "KOIOS_URL"];
@@ -49,5 +50,12 @@ describe("loadEnv provider selection", () => {
   it("still requires a MNEMONIC", () => {
     const r = loadEnv([]);
     expect(r).toEqual({ ok: false, missing: ["MNEMONIC"] });
+  });
+});
+
+describe("keylessKoios", () => {
+  it("sends no Authorization header", () => {
+    const http = (keylessKoios("https://preprod.koios.rest/api/v1") as unknown as { _axiosInstance: { defaults: { headers: Record<string, unknown> } } })._axiosInstance;
+    expect(JSON.stringify(http.defaults.headers)).not.toMatch(/Bearer/);
   });
 });

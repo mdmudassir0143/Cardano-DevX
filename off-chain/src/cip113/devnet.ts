@@ -27,6 +27,7 @@ import {
   type UTxO,
   YaciProvider,
 } from "@meshsdk/core";
+import { keylessKoios } from "../koios.js";
 import { OfflineEvaluatorScalus } from "@meshsdk/core-cst";
 
 export type { YaciProvider };
@@ -44,7 +45,7 @@ let koios: KoiosProvider | null = null;
 
 /** A KoiosProvider for `url` (default: the public preprod API); switches the harness to preprod. */
 export function makePreprodProvider(url = "https://preprod.koios.rest/api/v1"): KoiosProvider {
-  koios = new KoiosProvider(url);
+  koios = keylessKoios(url);
   return koios;
 }
 
