@@ -1,22 +1,44 @@
-import { createContext, type ReactNode, useCallback, useContext, useMemo, useRef, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { explorerTxUrl } from "../lib/env";
 import { plainReason } from "../lib/errors";
 import { shortHash } from "../lib/format";
 
-type Label = { doing: string; done: string };
-type Toast = { id: number; kind: "doing" | "done" | "failed"; text: string; detail?: string; txHash?: string };
-type Run = (label: Label, run: () => Promise<{ txHex: string }>) => Promise<void>;
+export type TxLabel = { doing: string; done: string };
+/** `run` builds, signs and submits; it calls `stage.signing()` when the wallet prompt opens and returns the submitted transaction's hash. */
+export type TxRun = (stage: { signing: () => void }) => Promise<{ txHash: string }>;
+type Run = (label: TxLabel, run: TxRun) => Promise<void>;
+
+type Stage = "building" | "signing" | "submitted" | "confirmed" | "failed";
+type Toast = { id: number; stage: Stage; text: string; detail?: string; txHash?: string };
+
+const STATUS: Record<Exclude<Stage, "failed">, string> = {
+  building: "Building the transaction.",
+  signing: "Waiting for your signature. Check your wallet.",
+  submitted: "Submitted. Waiting for the chain to confirm it.",
+  confirmed: "Confirmed on chain.",
+};
 
 const TxContext = createContext<Run>(async () => {
   throw new Error("useTx must be used inside <TxToasts>");
 });
 
-/** Runs a transaction action under one name: "Committing 2 bids" then "2 bids committed", or the mapped failure. */
+/**
+ * Runs a transaction action under one name through the states building,
+ * waiting for signature, submitted, confirmed (or failed with a plain reason):
+ * "Committing 2 bids" becomes "2 bids committed".
+ */
 export const useTx = () => useContext(TxContext);
 
-export function TxToasts({ children }: { children: ReactNode }) {
+export function TxToasts({ children, confirm, pollMs = 5000, giveUpMs = 15 * 60_000 }: { children: ReactNode; confirm?: (txHash: string) => Promise<boolean>; pollMs?: number; giveUpMs?: number }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const next = useRef(1);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   const put = useCallback((t: Toast) => setToasts((all) => (all.some((x) => x.id === t.id) ? all.map((x) => (x.id === t.id ? t : x)) : [...all, t])), []);
   const dismiss = useCallback((id: number) => setToasts((all) => all.filter((x) => x.id !== id)), []);
@@ -24,16 +46,27 @@ export function TxToasts({ children }: { children: ReactNode }) {
   const run = useCallback<Run>(
     async (label, action) => {
       const id = next.current++;
-      put({ id, kind: "doing", text: label.doing });
+      put({ id, stage: "building", text: label.doing });
+      let txHash: string;
       try {
-        const { txHex } = await action();
-        put({ id, kind: "done", text: label.done, txHash: txHex });
-        setTimeout(() => dismiss(id), 12_000);
+        ({ txHash } = await action({ signing: () => put({ id, stage: "signing", text: label.doing }) }));
       } catch (e) {
-        put({ id, kind: "failed", text: `${label.doing} failed`, detail: plainReason(e) });
+        put({ id, stage: "failed", text: `${label.doing} failed`, detail: plainReason(e) });
+        return;
+      }
+      put({ id, stage: "submitted", text: label.doing, txHash });
+      if (!confirm) return;
+      const started = Date.now();
+      while (alive.current && Date.now() - started < giveUpMs) {
+        if (await confirm(txHash)) {
+          put({ id, stage: "confirmed", text: label.done, txHash });
+          setTimeout(() => dismiss(id), 12_000);
+          return;
+        }
+        await new Promise((r) => setTimeout(r, pollMs));
       }
     },
-    [put, dismiss],
+    [put, dismiss, confirm, pollMs, giveUpMs],
   );
 
   const value = useMemo(() => run, [run]);
@@ -42,16 +75,15 @@ export function TxToasts({ children }: { children: ReactNode }) {
       {children}
       <div className="fixed right-4 bottom-4 z-50 flex w-[22rem] max-w-[calc(100vw-2rem)] flex-col gap-3" role="region" aria-label="Transactions" aria-live="polite">
         {toasts.map((t) => (
-          <div key={t.id} className="on-paper print-edge rounded-popover p-3 text-body" data-state={t.kind}>
+          <div key={t.id} className="on-paper print-edge rounded-popover p-3 text-body" data-stage={t.stage}>
             <p className="font-medium">{t.text}</p>
-            {t.kind === "doing" && <p className="text-caption text-muted-foreground">Check your wallet to sign.</p>}
-            {t.kind === "failed" && <p className="mt-1 text-caption">{t.detail}</p>}
-            {t.kind === "done" && t.txHash && (
+            <p className="text-caption text-muted-foreground">{t.stage === "failed" ? t.detail : STATUS[t.stage]}</p>
+            {t.txHash && (
               <a className="text-caption underline underline-offset-2" href={explorerTxUrl(t.txHash)} target="_blank" rel="noreferrer">
                 View {shortHash(t.txHash)} on the explorer
               </a>
             )}
-            {t.kind !== "doing" && (
+            {(t.stage === "confirmed" || t.stage === "failed") && (
               <button className="mt-2 block rounded-control text-caption underline underline-offset-2" onClick={() => dismiss(t.id)}>
                 Dismiss
               </button>

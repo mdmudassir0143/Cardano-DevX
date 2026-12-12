@@ -20,3 +20,8 @@ registry network access. Registries are declared in `frontend/components.json`:
 
 Watermelon and Bklit are registered but nothing is pulled from them in F2; the
 Bklit charts and Watermelon form primitives arrive with the pages that use them.
+
+## Decisions
+
+- Wallet connection uses our own CIP-30 context, not `@meshsdk/react` (keeps the landing route and shell Mesh-free).
+- `kokonutui/action-search-bar.tsx` was restyled in place: zinc and dark-mode classes replaced with palette tokens, 6 px radius, Plex Sans. The closed state is the visible "Search loans" trigger with a ⌘K hint.

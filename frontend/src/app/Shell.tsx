@@ -24,12 +24,12 @@ function Palette() {
     })),
   ];
   return (
-    <div>
+    <div className="w-full max-w-sm">
       <ActionSearchBar
         items={items}
         shortcut
-        label="Jump to a loan or treasury"
-        placeholder="Jump to a loan id or treasury"
+        label="Search loans"
+        placeholder="Search loans"
         onSelect={(item) => {
           if (item.href) void navigate(item.href);
         }}
