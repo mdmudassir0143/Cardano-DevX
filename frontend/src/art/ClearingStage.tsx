@@ -1,4 +1,4 @@
-import { clear, wins, type Clearing } from "gilt-off-chain/browser";
+import { clear, wins, type Clearing } from "gilt-off-chain/math";
 import { createScope, createTimeline, stagger, svg, utils } from "animejs";
 import { RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -24,8 +24,8 @@ interface Props {
 
 const LABEL_W = 62;
 const PAD_R = 16;
-const ROW_H = 46;
-const BAR_H = 22;
+const ROW_H = 54;
+const BAR_H = 28;
 const GAP = 3;
 const TOP = 30;
 
@@ -78,7 +78,7 @@ export function ClearingStage({ input, play, label, onDone }: Props) {
     const rungs = [...sorted].reverse(); // highest rate on top, like an order book
     const maxCount = Math.max(1, ...sorted.map(([, n]) => n));
     const tagW = Math.min(150, W * 0.38);
-    const unit = Math.max(8, Math.min(34, Math.floor((W - LABEL_W - 8 - tagW - 8) / maxCount) - GAP));
+    const unit = Math.max(8, Math.min(44, Math.floor((W - LABEL_W - 8 - tagW - 8) / maxCount) - GAP));
     const H = TOP + rungs.length * ROW_H + 14;
     const rungY = (k: number) => TOP + k * ROW_H + ROW_H - 8;
     const lots: Lot[] = [];
@@ -254,7 +254,7 @@ export function ClearingStage({ input, play, label, onDone }: Props) {
             </pattern>
           </defs>
 
-          <g className="field" fill="none" stroke="#5F7F78" strokeWidth="0.4" strokeOpacity="0.38">
+          <g className="field" fill="none" stroke="#5F7F78" strokeWidth="0.4" strokeOpacity="0.2">
             {field.map((d, i) => (
               <path key={i} d={d} />
             ))}

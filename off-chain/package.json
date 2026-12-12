@@ -22,6 +22,10 @@
     "./deploy": {
       "types": "./dist/gilt/deploy.d.ts",
       "import": "./dist/gilt/deploy.js"
+    },
+    "./math": {
+      "types": "./dist/gilt/pure-math.d.ts",
+      "import": "./dist/gilt/pure-math.js"
     }
   },
   "files": [

@@ -1,7 +1,7 @@
 import { lazy, Suspense } from "react";
 import { Route, Routes } from "react-router-dom";
 import type { AppEnv } from "../lib/env";
-import Landing from "../routes/Landing";
+import HomePage from "../routes/home/HomePage";
 
 // Everything under the app layout (providers, shell, Mesh when live) is a lazy
 // chunk, so `/` ships none of it.
@@ -19,7 +19,7 @@ export function App({ env }: { env?: AppEnv }) {
   return (
     <Suspense fallback={<p role="status" className="p-6">Loading.</p>}>
       <Routes>
-        <Route path="/" element={<Landing />} />
+        <Route path="/" element={<HomePage />} />
         {DevStage && <Route path="/dev/stage" element={<DevStage />} />}
         <Route element={<AppLayout env={env} />}>
           <Route path="/auctions" element={<Page title="Auctions" />} />

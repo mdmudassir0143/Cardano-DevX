@@ -26,7 +26,7 @@ describe("App", () => {
         <App env={env} />
       </MemoryRouter>,
     );
-    expect(await screen.findByRole("heading", { name: "Gilt" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Sealed bids set the rate on treasury loans." })).toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Main" })).not.toBeInTheDocument();
   });
 });

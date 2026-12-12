@@ -1,39 +1,15 @@
-import { useNavigate } from "react-router-dom";
 import { Outlet } from "react-router-dom";
-import ActionSearchBar, { type CommandItem } from "@/components/kokonutui/action-search-bar";
 import { useGilt, useLive } from "../lib/query-context";
-import { shortHash } from "../lib/format";
+import { CommandPalette } from "./CommandPalette";
 import { FixtureBadge } from "./FixtureBadge";
 import { Rail } from "./Rail";
 import { StaleNotice } from "./StaleNotice";
 
-/** Jump targets: the three pages, then every auction by treasury name or loan id. */
 function Palette() {
-  const navigate = useNavigate();
   const { data, error, staleSeconds } = useLive("palette", (q) => q.listAuctions(), 30_000);
-  const items: CommandItem[] = [
-    { id: "p-auctions", label: "Auctions", group: "Pages", href: "/auctions" },
-    { id: "p-borrow", label: "Borrow", group: "Pages", href: "/borrow" },
-    { id: "p-portfolio", label: "Portfolio", group: "Pages", href: "/portfolio" },
-    ...(data ?? []).map((a) => ({
-      id: `l-${a.loanId}`,
-      label: a.display?.name ?? `Borrower ${shortHash(a.borrower.hash)}`,
-      group: "Loans and auctions",
-      keywords: [a.loanId, shortHash(a.loanId)],
-      href: a.auction.datum.phase.kind === "Settled" ? `/loan/${a.loanId}` : `/auction/${a.loanId}`,
-    })),
-  ];
   return (
     <div className="w-full max-w-sm">
-      <ActionSearchBar
-        items={items}
-        shortcut
-        label="Search loans"
-        placeholder="Search loans"
-        onSelect={(item) => {
-          if (item.href) void navigate(item.href);
-        }}
-      />
+      <CommandPalette auctions={data ?? []} />
       <StaleNotice error={error} staleSeconds={staleSeconds} hasData={data !== undefined} />
     </div>
   );
