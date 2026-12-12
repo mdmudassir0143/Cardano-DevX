@@ -9,7 +9,7 @@ const HOUR = 3_600_000;
 const MIN = 60_000;
 
 /** Days, hours and minutes left, each digit sliding. */
-function Countdown({ ms }: { ms: number }) {
+export function Countdown({ ms }: { ms: number }) {
   const left = Math.max(0, ms);
   const parts: [number, string][] = [
     [Math.floor(left / DAY), "d"],

@@ -7,7 +7,7 @@ import type { GiltDeployment, GiltQuery } from "gilt-off-chain/browser";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { fixtureQuery, fixtures, type FixtureName } from "../fixtures";
-import { type AppEnv, chooseProvider, readEnv } from "./env";
+import { type AppEnv, chooseProvider, DEFAULT_KOIOS_URL, readEnv } from "./env";
 
 export interface GiltContextValue {
   query: GiltQuery;
@@ -35,7 +35,10 @@ export const loadLiveDefault: LoadLive = async (env) => {
   const [off, mesh] = await Promise.all([import("gilt-off-chain/browser"), import("@meshsdk/core")]);
   const deployment = off.parseDeployment(json, env.deploymentUrl);
   const choice = chooseProvider(env);
-  const fetcher = choice.kind === "blockfrost" ? new mesh.BlockfrostProvider(choice.projectId) : new mesh.KoiosProvider(choice.baseUrl);
+  // Mesh's base-URL Koios form always sends `Authorization: Bearer undefined`, which Koios answers
+  // with 403. The network form sends no header unless a token is given, so use it for the public host.
+  const koios = (url: string) => (url === DEFAULT_KOIOS_URL ? new (mesh.KoiosProvider as unknown as new (network: string) => InstanceType<typeof mesh.KoiosProvider>)("preprod") : new mesh.KoiosProvider(url));
+  const fetcher = choice.kind === "blockfrost" ? new mesh.BlockfrostProvider(choice.projectId) : koios(choice.baseUrl);
   const history =
     choice.kind === "blockfrost"
       ? off.blockfrostHistory({ baseUrl: "https://cardano-preprod.blockfrost.io/api/v0", projectId: choice.projectId })
