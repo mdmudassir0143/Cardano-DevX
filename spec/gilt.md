@@ -462,6 +462,17 @@ within `sweep_delay_ms` of maturity (§7).
     transaction. A referenced proposal does not count. Before `EndProposal`,
     the effect's stake credential must be registered (otherwise the library
     cannot end the poll).
+  - **One transaction.** `EndProposal`, the effect's withdraw-0 (its native
+    script in the witness set) and the Gilt action must all be in **one**
+    transaction. The adapter only sees that transaction.
+  - **Effect griefing.** The effect native script always validates, so
+    anyone can deregister its stake credential. This lets them take the
+    registration deposit and delay `EndProposal` (the poll cannot end while
+    the winner is unregistered). A cancel must still land before
+    `commit_deadline`. Off-chain therefore registers the effect and submits
+    `EndProposal` + effect withdraw-0 + Gilt action in the very next
+    transaction, and registers it again if it was deregistered. The worst
+    case is a lost deposit and a delay; no action can be forged.
   - **The transaction does exactly that action.**
     - `loan_id: Some(id)` (cancel, release):
       - `action = name ++ cbor(r)`, for a spent input holding
@@ -477,6 +488,10 @@ within `sweep_delay_ms` of maturity (§7).
       input carries a `gilt_auction_policy` token, and the
       `gilt_auction_policy` mint is exactly
       `{61 ++ blake2b_224(action): 1}` (= `auction_name(loan_id(seed))`).
+      A create vote binds only the seed, not the terms: voters trust the
+      seed's owner (who builds the create) to set the terms they discussed.
+      With `treasury_wallet_policy = Some(p)`, the wallet's M-of-N must also
+      sign the create, which limits this trust.
     - Because one withdrawal satisfies every `is_authorized` check in the
       transaction, these isolation rules keep a second loan's borrower action
       from riding on the vote.

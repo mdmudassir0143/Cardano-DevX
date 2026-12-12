@@ -7,6 +7,7 @@
 use adapters
 use aiken/cbor
 use aiken/collection/list
+use aiken/crypto.{blake2b_224}
 use aiken/primitive/bytearray
 use cardano/address.{Address, Script}
 use cardano/assets.{Assets, add, from_asset, from_lovelace, merge}
@@ -222,9 +223,22 @@ test wallet_auth_fails_nft_off_wallet_address() fail {
   )
 }
 
-test wallet_auth_fails_wallet_referenced_not_spent() fail {
+test wallet_auth_fails_wallet_spent_without_redeemer() fail {
   let tx = wallet_tx(wallet.Spend)
   wallet_ok(Transaction { ..tx, redeemers: [] })
+}
+
+test wallet_auth_fails_wallet_in_reference_inputs() fail {
+  // The wallet UTxO is only referenced; its `Spend` redeemer pair is kept,
+  // so the missing spend is the sole difference from the positive fixture.
+  let tx = wallet_tx(wallet.Spend)
+  wallet_ok(
+    Transaction {
+      ..tx,
+      inputs: [input(1, addr(1), assets.zero)],
+      reference_inputs: [wallet_input(wallet_n, wallet_policy)],
+    },
+  )
 }
 
 // ------------------------------------------------------------ dao_treasury
@@ -439,11 +453,50 @@ test dao_fails_treasury_wallet_missing() fail {
 
 // ------------------------------------------------------------ effect hash
 
-/// Golden vector: the native script `[2, [[1, []], [0, tag]]]` for adapter
-/// `ad00..00` and `release_action()`, its hash computed off-chain with CSL
-/// with `@cardano-sdk/core` (`NativeScript.fromCbor(..).hash()`).
-test effect_hash_golden_vector() {
-  effect_hash(adapter_hash, release_action()) == #"96ef2ff84a87e6ede6c6ae5cf99d5af72f58a8d0a6f49beef4db6577"
+/// Full golden path `GiltAction -> cbor -> tag -> effect hash` for adapter
+/// `ad00..00` (27 zero bytes after `ad`). `tag = blake2b_224(own ++ cbor)`;
+/// effect = native script `8202828201808200581c ++ tag`, hashed with
+/// `@cardano-sdk/core` `NativeScript.fromCbor(..).hash()` off-chain to the
+/// same values. Off-chain code tests against these vectors.
+fn golden(
+  a: GiltAction,
+  cbor_hex: ByteArray,
+  tag_hex: ByteArray,
+  effect_hex: ByteArray,
+) -> Bool {
+  let bytes = cbor.serialise(a)
+  let tag = blake2b_224(bytearray.concat(adapter_hash, bytes))
+  trace @"cbor": bytes
+  trace @"tag": tag
+  trace @"effect": effect_hash(adapter_hash, a)
+  and {
+    bytes == cbor_hex,
+    tag == tag_hex,
+    effect_hash(adapter_hash, a) == effect_hex,
+  }
+}
+
+/// Release of loan `id = loan_id(outref(1))` =
+/// `0a423bb14bbcc3088c13c33676679de890ec9f90855d5055b77bc636`:
+/// `GiltAction { Some(id), 63 ++ id ++ cbor(Release) }`.
+test effect_golden_release() {
+  golden(
+    release_action(),
+    #"d8799fd8799f581c0a423bb14bbcc3088c13c33676679de890ec9f90855d5055b77bc636ff5820630a423bb14bbcc3088c13c33676679de890ec9f90855d5055b77bc636d87a80ff",
+    #"834961c3da2bf7fc32581df6b7a1434a5b02c52eb8f65a21d7474972",
+    #"96ef2ff84a87e6ede6c6ae5cf99d5af72f58a8d0a6f49beef4db6577",
+  )
+}
+
+/// Create from seed `outref(1)` (tx id 32 zero bytes, index 1):
+/// `GiltAction { None, cbor(seed) }`.
+test effect_golden_create() {
+  golden(
+    create_action(),
+    #"d8799fd87a805827d8799f5820000000000000000000000000000000000000000000000000000000000000000001ffff",
+    #"f75b35c26bbc04f9579a775bd380428a614bb75653ac61f8bf15e664",
+    #"538a7c8ceef9b12a6b6cb0e7889ae4b1759a759f72b73230c7601f03",
+  )
 }
 
 // ----------------------------------------------------------------- publish
