@@ -174,7 +174,7 @@ export default function LoanPage() {
         {STATUS_LABEL[m.status]}
       </p>
 
-      <div className="grid gap-8 xl:grid-cols-2">
+      <div className="grid items-stretch gap-8 xl:grid-cols-2">
         <PaidVsDue m={m} now={now} />
         <Breakdown m={m} />
       </div>

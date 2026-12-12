@@ -40,7 +40,7 @@ export function Prospectus({ datum, funded }: { datum: AuctionDatum; funded?: nu
   const lots = settled ? (funded ?? settled.accepted) : t.targetLots;
 
   return (
-    <section aria-labelledby={`${id}-t`} className="paper-surface on-paper rounded-paper border-r-4 border-double border-guilloche p-5">
+    <section aria-labelledby={`${id}-t`} className="h-full paper-surface on-paper rounded-paper border-r-4 border-double border-guilloche p-5">
       <h2 id={`${id}-t`} className="text-h3">
         Prospectus
       </h2>

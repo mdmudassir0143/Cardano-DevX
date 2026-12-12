@@ -13,9 +13,9 @@ const SEALED = [
 
 function Column({ title, tone, rows }: { title: string; tone: "open" | "sealed"; rows: string[][] }) {
   return (
-    <div className={tone === "sealed" ? "lg:pl-12" : "lg:pr-12"}>
+    <div className={`lg:row-span-4 lg:grid lg:grid-rows-subgrid lg:gap-y-6 ${tone === "sealed" ? "lg:border-l lg:border-guilloche lg:pl-12" : "lg:pr-12"}`}>
       <h3 className="font-display text-h3">{title}</h3>
-      <dl className="mt-6 space-y-6">
+      <dl className="mt-6 grid gap-6 lg:row-span-3 lg:mt-0 lg:grid-rows-subgrid">
         {rows.map(([k, v]) => (
           <div key={k} className="flex gap-4">
             <span aria-hidden="true" className={`mt-2 h-px w-6 shrink-0 ${tone === "sealed" ? "bg-verdigris" : "bg-ink/50"}`} />
@@ -37,11 +37,9 @@ export function WhySealed() {
         Why sealed bids
       </h2>
       <p className="mt-4 max-w-[52ch] text-lead">An open order book tells every lender what the others did. A sealed auction removes that signal.</p>
-      <div className="mt-12 grid gap-12 lg:grid-cols-2 lg:gap-0">
+      <div className="mt-12 grid items-stretch gap-12 lg:grid-cols-2 lg:grid-rows-[auto_repeat(3,1fr)] lg:gap-x-0 lg:gap-y-6">
         <Column title="Open order book" tone="open" rows={OPEN} />
-        <div className="lg:border-l lg:border-guilloche">
-          <Column title="Sealed bids on Gilt" tone="sealed" rows={SEALED} />
-        </div>
+        <Column title="Sealed bids on Gilt" tone="sealed" rows={SEALED} />
       </div>
     </Band>
   );

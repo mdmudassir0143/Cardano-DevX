@@ -24,7 +24,7 @@ export function Enforced() {
             . A treasury can also ask lenders for an optional Midnight eligibility proof, which shows a lender qualifies without revealing who they are.
           </p>
         </div>
-        <dl className="border-t border-paper/70">
+        <dl className="grid auto-rows-fr border-t border-paper/70">
           {RULES.map(([k, v], i) => (
             <div key={k} className="grid gap-2 border-b border-guilloche/60 py-6 sm:grid-cols-[3rem_minmax(0,1fr)]">
               <span className="num font-display text-h3 leading-none" aria-hidden="true">

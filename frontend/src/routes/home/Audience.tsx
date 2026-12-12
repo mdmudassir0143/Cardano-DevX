@@ -3,17 +3,17 @@ import { Band, BTN_ON_INK, BTN_OUTLINE_INK } from "./Band";
 
 function Side({ title, lead, points, to, action, primary }: { title: string; lead: string; points: string[]; to: string; action: string; primary: boolean }) {
   return (
-    <div>
+    <div className="flex h-full flex-col">
       <h3 className="font-display text-h2">{title}</h3>
       <p className="mt-3 max-w-[40ch] text-lead">{lead}</p>
-      <ul className="mt-6 space-y-3 text-guilloche-light">
+      <ul className="mt-6 flex-1 space-y-3 text-guilloche-light">
         {points.map((p) => (
           <li key={p} className="max-w-[44ch] border-t border-guilloche/50 pt-3 text-paper">
             {p}
           </li>
         ))}
       </ul>
-      <Link to={to} className={`mt-8 ${primary ? BTN_ON_INK : BTN_OUTLINE_INK}`}>
+      <Link to={to} className={`mt-8 self-start ${primary ? BTN_ON_INK : BTN_OUTLINE_INK}`}>
         {action}
       </Link>
     </div>
@@ -26,7 +26,7 @@ export function Audience() {
       <h2 id="aud-title" className="sr-only">
         For treasuries and for lenders
       </h2>
-      <div className="grid gap-16 lg:grid-cols-2 lg:gap-0">
+      <div className="grid items-stretch gap-16 lg:grid-cols-2 lg:gap-0">
         <div className="lg:pr-14">
           <Side
             title="For treasuries"

@@ -21,7 +21,7 @@ export function Breakdown({ m }: { m: LoanModel }) {
   ];
   const data = waterfallData(rows, { colors: { increase: HATCH.ink, decrease: HATCH.gilt, total: HATCH.green } });
   return (
-    <section aria-labelledby="breakdown-title" className="paper-surface on-paper print-edge rounded-paper p-6">
+    <section aria-labelledby="breakdown-title" className="h-full paper-surface on-paper print-edge rounded-paper p-6">
       <HatchDefs />
       <h2 id="breakdown-title" className="text-h3">
         Repayment breakdown
