@@ -138,6 +138,8 @@ export interface GiltDeployment {
 }
 
 const MANIFEST_LOVELACE = 5_000_000n;
+/** Settings UTxO lovelace: room for `current` and a pending `next` ProtocolSettings. */
+const SETTINGS_LOVELACE = 5_000_000n;
 
 /** <repo>/deploy/<network>.json (src/gilt and dist/gilt sit at the same depth). */
 export function defaultDeploymentPath(network: GiltNetwork): string {
@@ -272,11 +274,18 @@ async function outputAt(provider: YaciProvider, txHash: string, address: string)
   return found;
 }
 
+/** Seeds must not drag tokens into the launch / mint (an ADA-only UTxO, at least 5 ADA). */
+const SEED_MIN_LOVELACE = 5_000_000n;
+
 async function freshUtxo(payer: Account, exclude: UTxO): Promise<UTxO> {
   const key = (u: UTxO) => `${u.input.txHash}#${u.input.outputIndex}`;
-  const u = (await payer.wallet.getUtxos()).find((x) => key(x) !== key(exclude));
-  if (!u) throw new Error("payer has no spare UTxO");
-  return u;
+  const ada = (u: UTxO) => BigInt(u.output.amount.find((a) => a.unit === "lovelace")?.quantity ?? "0");
+  const candidates = (await payer.wallet.getUtxos())
+    .filter((x) => key(x) !== key(exclude))
+    .filter((x) => x.output.amount.every((a) => a.unit === "lovelace") && ada(x) >= SEED_MIN_LOVELACE)
+    .sort((a, b) => (ada(b) > ada(a) ? 1 : ada(b) < ada(a) ? -1 : 0));
+  if (!candidates[0]) throw new Error("payer has no spare ADA-only UTxO of at least 5 ADA");
+  return candidates[0];
 }
 
 async function submit(ctx: NodeContext, parts: PartEntry[]): Promise<string> {
@@ -326,6 +335,10 @@ export async function deployGilt(
       datum: { current: protocolSettingsToData(params), next: null, nextApply: null },
       applyAuth: settings.applyAuth,
       networkId,
+      // Every propose / apply keeps this lovelace while the datum grows (a
+      // pending `next` doubles it): the library's 1.5 ADA default cannot hold
+      // a proposal, so a pause could never be proposed.
+      minUtxoLovelace: SETTINGS_LOVELACE,
     }),
   );
   const settingsRef = await outputAt(ctx.provider, settingsTx, settingsScriptAddress(settingsScript, networkId));
