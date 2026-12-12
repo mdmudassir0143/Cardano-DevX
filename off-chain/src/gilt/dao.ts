@@ -4,8 +4,8 @@
 // native script `RequireAnyOf [RequireAllOf [], RequireSignature tag]` with
 // `tag = blake2b_224(adapter_hash ++ cbor(GiltAction))`.
 
-import type { NativeScript } from "@meshsdk/core";
-import { serializeData } from "@meshsdk/core";
+import type { NativeScript, PartEntry } from "@meshsdk/core";
+import { certificate, serializeData, serializeRewardAddress } from "@meshsdk/core";
 
 import { type GiltAction, giltActionToData } from "./datum.js";
 import { blake2b224 } from "./hash.js";
@@ -36,4 +36,15 @@ export function giltActionEffect(adapterHash: string, action: GiltAction): GiltA
     cbor,
     hash: blake2b224("00" + cbor),
   };
+}
+
+/**
+ * Register the effect's stake credential (legacy `stake_registration`, no
+ * script witness), so the library proposal can end with it as the winner.
+ * Anyone can deregister it again (the script always validates, spec §4.17
+ * "Effect griefing"): register it right before the action and re-register
+ * if needed.
+ */
+export function effectRegistrationParts(effectHash: string, networkId: 0 | 1): PartEntry {
+  return certificate.legacyStakeRegistration({ stake: serializeRewardAddress(effectHash, true, networkId) });
 }
