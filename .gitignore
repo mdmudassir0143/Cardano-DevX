@@ -38,5 +38,5 @@ deploy/*.partial.json
 # Yaci DevKit run artifacts (ephemeral devnet log, CLI history and logs
 # written to the working directory)
 devnet/.yaci-devnet.log
-yaci-cli.history
-logs/yaci-cli.log
+**/logs/yaci-cli.log
+**/yaci-cli.history
