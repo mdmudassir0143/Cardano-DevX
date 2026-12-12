@@ -5,7 +5,7 @@
 //
 // Configuration comes from the environment (see src/node.ts `loadEnv`): the
 // shared ../.env for the connection (INDEXER_URL → local Yaci devnet, else
-// Demeter preprod with DEMETER_API_KEY) and the gitignored off-chain/.env for
+// Demeter preprod with DEMETER_API_KEY, else public Koios) and the gitignored off-chain/.env for
 // MNEMONIC. Secrets are never printed. The deployment is read from
 // deploy/<network>.json (written by `deploy`).
 //
@@ -42,6 +42,7 @@ import {
   type GiltNetwork,
   type Account,
   loadDeployment,
+  makePreprodProvider,
   makeProvider,
   saveDeployment,
 } from "./gilt/deploy.js";
@@ -91,7 +92,9 @@ async function context(dryRun: boolean): Promise<Ctx> {
     wait = (hash, address) => waitForTx(provider, hash, address);
   } else {
     network = "preprod";
-    const provider = createProvider(cfg.provider) as BlockfrostProvider;
+    // Koios goes through the harness provider, which also tells the core
+    // deploy helpers which chain they drive.
+    const provider = cfg.provider.kind === "koios" ? makePreprodProvider(cfg.provider.url) : (createProvider(cfg.provider) as BlockfrostProvider);
     mesh = new MeshWallet({ networkId: 0, fetcher: provider, submitter: provider, key: { type: "mnemonic", words: cfg.mnemonic } });
     await mesh.init();
     env = { provider, slotConfig: SLOT_CONFIG_NETWORK.preprod, networkId: 0, now: () => chainTime(provider) };
@@ -184,13 +187,12 @@ function defaultParams(feeAddress: string): GiltParams {
 
 async function deploy(ctx: Ctx, network: string | undefined): Promise<void> {
   if (network !== ctx.network) throw new Error(`the environment points at ${ctx.network}; deploy ${network ?? "?"} needs its connection`);
-  if (ctx.network !== "devnet") throw new Error("deployGilt drives the devnet core harness only (see task 9 report); preprod is not wired up");
   if (ctx.dryRun) throw new Error("deploy has no dry run");
-  const env = ctx.env as ChainEnv & { provider: Parameters<typeof devnetEnv>[0] };
+  const env = ctx.env as ChainEnv & { provider: Parameters<typeof deployGilt>[0]["provider"] };
   // Each stage is recorded in <deployment>.partial.json as it lands, so a
   // failure half-way leaves the UTxOs it made on record.
   const partial = ctx.deploymentPath.replace(/\.json$/, ".partial.json");
-  let d = await deployGilt({ network: "devnet", provider: env.provider, payer: ctx.wallet }, defaultParams(ctx.wallet.address), {
+  let d = await deployGilt({ network: ctx.network, provider: env.provider, payer: ctx.wallet }, defaultParams(ctx.wallet.address), {
     path: ctx.deploymentPath,
     onStage: (stage, progress) => {
       writeAtomic(partial, json({ stage, ...progress }));

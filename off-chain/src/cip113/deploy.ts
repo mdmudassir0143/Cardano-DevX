@@ -28,7 +28,7 @@ import { type Asset, mConStr0, type UTxO } from "@meshsdk/core";
 import {
   type Account,
   collateralOf,
-  type makeProvider,
+  type HarnessProvider,
   newTxBuilder,
   registerStakeCredential,
   signAndSubmit,
@@ -44,7 +44,7 @@ import {
 import { applyCoreScripts } from "./scripts.js";
 import { issuanceTemplate } from "./template.js";
 
-type Provider = ReturnType<typeof makeProvider>;
+type Provider = HarnessProvider;
 
 const NETWORK_ID: 0 | 1 = 0;
 const MIN_ADA = 2_000_000n;

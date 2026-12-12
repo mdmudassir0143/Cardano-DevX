@@ -13,10 +13,13 @@ import {
   deserializeAddress,
   type IEvaluator,
   type IFetcher,
+  KoiosProvider,
   MeshTxBuilder,
   MeshWallet,
+  type ISubmitter,
   type PartsInput,
   pubKeyAddress,
+  SLOT_CONFIG_NETWORK,
   type SlotConfig,
   serializeAddressObj,
   serializeRewardAddress,
@@ -27,6 +30,23 @@ import {
 import { OfflineEvaluatorScalus } from "@meshsdk/core-cst";
 
 export type { YaciProvider };
+
+/** Any provider the core harness can drive: the devnet's Yaci or preprod's Koios. */
+export type HarnessProvider = YaciProvider | KoiosProvider;
+type Fetch = IFetcher & ISubmitter;
+
+/**
+ * Preprod mode: set by `makePreprodProvider`. The harness then reads the tip,
+ * the slot clock and the cost models from Koios and builds for preprod, not
+ * the devnet.
+ */
+let koios: KoiosProvider | null = null;
+
+/** A KoiosProvider for `url` (default: the public preprod API); switches the harness to preprod. */
+export function makePreprodProvider(url = "https://preprod.koios.rest/api/v1"): KoiosProvider {
+  koios = new KoiosProvider(url);
+  return koios;
+}
 
 export const NETWORK_ID = 0;
 
@@ -83,6 +103,11 @@ export function makeProvider(storeUrl: string, adminUrl?: string): YaciProvider 
 let costModels: Promise<[number[], number[], number[]]> | null = null;
 function fetchCostModels(): Promise<[number[], number[], number[]]> {
   costModels ??= (async () => {
+    if (koios) {
+      const [v1, v2, v3] = await koios.fetchCostModels();
+      if (!v1 || !v2 || !v3) throw new Error("fetchCostModels: Koios returned no Plutus cost models");
+      return [v1, v2, v3] as [number[], number[], number[]];
+    }
     const res = await fetch(`${STORE_URL}epochs/latest/parameters`);
     if (!res.ok) throw new Error(`fetchCostModels: HTTP ${res.status}`);
     const data = (await res.json()) as {
@@ -106,6 +131,7 @@ function fetchCostModels(): Promise<[number[], number[], number[]]> {
   return costModels;
 }
 
+/** Evaluates locally (Scalus) against the chain the harness points at. */
 class DevnetEvaluator implements IEvaluator {
   readonly acceptsKnownUtxos = true;
   private inner?: Promise<OfflineEvaluatorScalus>;
@@ -121,7 +147,7 @@ class DevnetEvaluator implements IEvaluator {
       const { zeroTime, zeroSlot, slotLength } = await devnetSlotConfig();
       return new OfflineEvaluatorScalus(
         this.fetcher,
-        "testnet",
+        koios ? "preprod" : "testnet",
         { zeroTime, zeroSlot, slotLength },
         await fetchCostModels(),
       );
@@ -131,7 +157,7 @@ class DevnetEvaluator implements IEvaluator {
 }
 
 /** A MeshTxBuilder that evaluates every script locally against the devnet. */
-export function newTxBuilder(provider: YaciProvider): MeshTxBuilder {
+export function newTxBuilder(provider: Fetch): MeshTxBuilder {
   return new MeshTxBuilder({
     fetcher: provider,
     submitter: provider,
@@ -147,6 +173,10 @@ interface Tip {
 }
 
 async function chainTip(): Promise<Tip> {
+  if (koios) {
+    const b = await koios.fetchLatestBlock();
+    return { slot: Number(b.slot), time: b.time };
+  }
   const res = await fetch(`${STORE_URL}blocks/latest`);
   if (!res.ok) throw new Error(`blocks/latest failed: ${res.status}`);
   const b = (await res.json()) as Tip;
@@ -160,6 +190,7 @@ export async function chainNowMs(): Promise<number> {
 
 /** Slot config for the devnet (1 s slots from its genesis). */
 export async function devnetSlotConfig(): Promise<SlotConfig> {
+  if (koios) return SLOT_CONFIG_NETWORK.preprod;
   const tip = await chainTip();
   const slotLength = 1000;
   return {
@@ -173,9 +204,9 @@ export async function devnetSlotConfig(): Promise<SlotConfig> {
 
 /** Wait for a submitted transaction to land (its outputs are queryable). */
 export async function waitForTx(
-  provider: YaciProvider,
+  provider: Fetch,
   txHash: string,
-  timeoutMs = 90_000,
+  timeoutMs = koios ? 300_000 : 90_000,
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -220,7 +251,8 @@ export async function signAndSubmit(account: Account, tx: string): Promise<strin
 }
 
 /** A Mesh `TxBuilder` on the devnet's slot clock (network id 0). */
-export async function devnetTxBuilder(provider: YaciProvider): Promise<TxBuilder> {
+export async function devnetTxBuilder(provider: Fetch): Promise<TxBuilder> {
+  if (koios) return new TxBuilder({ network: "preprod", provider });
   const slots = await devnetSlotConfig();
   return new TxBuilder({
     network: customNetwork({
@@ -235,7 +267,7 @@ export async function devnetTxBuilder(provider: YaciProvider): Promise<TxBuilder
 
 /** Build `parts` with `payer` paying; returns the unsigned transaction. */
 export async function buildWith(
-  provider: YaciProvider,
+  provider: Fetch,
   payer: Account,
   parts: PartsInput,
   utxos?: UTxO[],
@@ -252,7 +284,7 @@ export async function buildWith(
  * certificate (tag 0), which needs no script approval.
  */
 export async function registerStakeCredential(
-  provider: YaciProvider,
+  provider: Fetch,
   payer: Account,
   scriptHash: string,
   utxos?: UTxO[],

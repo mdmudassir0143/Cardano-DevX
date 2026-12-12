@@ -15,8 +15,8 @@
 // to deploy/<network>.json and re-derived from it by `loadDeployment` (file IO
 // here; the browser-safe `parseDeployment` lives in ./deployment.ts).
 //
-// Node-only (fs). Network calls run on a Yaci devnet today; see
-// `NodeContext`.
+// Node-only (fs). Network calls run on a Yaci devnet or on preprod through
+// Koios (`makePreprodProvider`); see `NodeContext`.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -39,6 +39,7 @@ import {
 } from "@contracts-library/meshjs";
 import {
   deserializeDatum,
+  SLOT_CONFIG_NETWORK,
   mConStr0,
   mint,
   output,
@@ -59,6 +60,7 @@ import {
   registerStakeCredential,
   signAndSubmit,
   waitForTx,
+  type HarnessProvider,
   type YaciProvider,
 } from "../cip113/devnet.js";
 import {
@@ -84,11 +86,11 @@ export { deploymentToJson, parseDeployment } from "./deployment.js";
  * What a deploy needs from the caller: a provider and a funded payer (also
  * the issuer and the Settings authority unless overridden). The vendored core
  * harness drives a Yaci devnet (YaciProvider + the devnet slot clock), which
- * is all Task 12 needs; preprod deployment plugs in here later.
+ * or, on preprod, a KoiosProvider from `makePreprodProvider`.
  */
 export interface NodeContext {
   network: GiltNetwork;
-  provider: YaciProvider;
+  provider: HarnessProvider;
   payer: Account;
 }
 
@@ -240,7 +242,7 @@ function parseNodeFields(datum: string): PlutusJson[] {
 
 // ------------------------------------------------------------------ deploy
 
-async function outputAt(provider: YaciProvider, txHash: string, address: string): Promise<UTxO> {
+async function outputAt(provider: HarnessProvider, txHash: string, address: string): Promise<UTxO> {
   const outs = await provider.fetchUTxOs(txHash);
   const found = outs.find((u) => u.output.address === address);
   if (!found) throw new Error(`no output at ${address} in ${txHash}`);
@@ -273,9 +275,6 @@ export async function deployGilt(
   params: GiltParamsTs,
   options: DeployOptions = {},
 ): Promise<GiltDeployment> {
-  if (ctx.network !== "devnet") {
-    throw new Error(`deployGilt: only the devnet core harness is wired up (got ${ctx.network})`);
-  }
   const networkId = 0 as const;
   const issuer: Credential = options.issuer ?? { kind: "key", hash: ctx.payer.keyHash };
   const adapters: AdapterConfig = {
@@ -385,7 +384,7 @@ export function loadDeployment(path: string): GiltDeployment {
 }
 
 // Devnet plumbing Task-level callers need alongside deployGilt.
-export { accountOf, makeProvider } from "../cip113/devnet.js";
+export { accountOf, makePreprodProvider, makeProvider } from "../cip113/devnet.js";
 
 /**
  * The chain environment of the auction / loan builders on a Yaci devnet: its
@@ -403,3 +402,18 @@ export async function devnetEnv(provider: YaciProvider, payer?: Account): Promis
   };
 }
 export type { Account } from "../cip113/devnet.js";
+
+/**
+ * The chain environment of the builders on preprod (through Koios): Mesh's
+ * preprod slot clock, the tip time as "now", and a `submit` that signs with
+ * `payer`. `provider` must come from `makePreprodProvider`.
+ */
+export function preprodEnv(provider: HarnessProvider, payer?: Account): ChainEnv {
+  return {
+    provider,
+    slotConfig: SLOT_CONFIG_NETWORK.preprod,
+    networkId: 0,
+    now: chainNowMs,
+    ...(payer ? { submit: (tx: string) => signAndSubmit(payer, tx) } : {}),
+  };
+}
