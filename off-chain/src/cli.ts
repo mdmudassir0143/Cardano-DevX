@@ -234,7 +234,7 @@ const USAGE = `usage: npx tsx src/cli.ts <command> [args] [--dry-run]
   sweep <loanId>                        SweepLeftover
   transfer <certTx#ix> <toStakeKeyHash> move a certificate
   crank                                 one keeper pass (close, fund, refund, settle, default)
-  demo <network>                        scripted happy path (Task 12)`;
+  demo devnet                           scripted happy path: scenario 1 then 5 on fresh wallets`;
 
 function printStatus(): void {
   if (!hasBundledBlueprint() || bundledBlueprint === null) {
@@ -258,7 +258,12 @@ async function run(argv: string[]): Promise<void> {
   if (command === undefined || command === "status") return printStatus();
   if (command === "help" || command === "--help") return void console.log(USAGE);
   if (command === "demo") {
-    throw new Error("demo is not scripted yet (Task 12): run deploy, create, commit, reveal, close, crank, repay, claim, redeem, graduate, release");
+    if (args[0] !== "devnet") throw new Error("demo <network>: only `devnet` is scripted (fresh faucet wallets and deployment)");
+    loadEnv(); // INDEXER_URL / YACI_ADMIN_URL from ../.env
+    // Loaded by path so the library build (tsc) does not pull the e2e harness into dist.
+    const demo = "./e2e/demo.js";
+    const { runDemo } = (await import(demo)) as { runDemo: () => Promise<void> };
+    return runDemo();
   }
   const ctx = await context(dryRun);
   if (command === "deploy") return deploy(ctx, args[0]);

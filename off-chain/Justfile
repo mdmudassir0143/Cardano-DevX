@@ -39,7 +39,8 @@ deploy network: _install
 crank: _install
     npx tsx src/cli.ts crank
 
-# Scripted happy path on `network` (completed in Task 12).
+# Scripted happy path on `network` (devnet only: fresh faucet wallets and a
+# fresh deployment, then e2e scenario 1 followed by scenario 5).
 demo network: _install
     npx tsx src/cli.ts demo {{network}}
 
