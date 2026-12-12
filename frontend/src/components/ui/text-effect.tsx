@@ -122,6 +122,9 @@ const AnimationComponent: React.FC<{
       <motion.span variants={variants} className='block'>
         {segment}
       </motion.span>
+    ) : per === 'word' && /^\s+$/.test(segment) ? (
+      // Plain collapsible space, so a wrapped line does not start with one.
+      <span> </span>
     ) : per === 'word' ? (
       <motion.span
         aria-hidden='true'

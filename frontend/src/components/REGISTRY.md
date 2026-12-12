@@ -55,7 +55,7 @@ Kokonut `slide-to-confirm` was pulled and removed: hold-to-confirm covers both i
 
 | Component | Source | Pulled | Used for | Local changes |
 |---|---|---|---|---|
-| `ui/text-effect.tsx` | https://motion-primitives.com/c/text-effect.json | 2026-12-12 | Hero headline, word by word | none |
+| `ui/text-effect.tsx` | https://motion-primitives.com/c/text-effect.json | 2026-12-12 | Hero headline, word by word | whitespace segments render as plain spaces so a wrapped line does not start with one |
 | `ui/in-view.tsx` | https://motion-primitives.com/c/in-view.json | 2026-12-12 | Per-section reveal (`Reveal` in `routes/home/Band.tsx`) | none |
 | `ui/infinite-slider.tsx` | https://motion-primitives.com/c/infinite-slider.json | 2026-12-12 | Auction and rate ticker | none |
 | `ui/accordion.tsx` | https://motion-primitives.com/c/accordion.json | 2026-12-12 | FAQ | `cloneElement` typing. Watermelon's accordion installs to the same path and adds a Radix dependency, so it was not used |

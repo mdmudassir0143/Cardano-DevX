@@ -67,8 +67,10 @@ export function Hero({ loan, example = false }: Props) {
             ))}
           </ul>
         </div>
-        <div className="relative lg:-mr-[max(2rem,calc((100vw-1280px)/2+2rem))] lg:[perspective:1800px]">
-          <div className="rounded-[10px] border border-paper/15 lg:pr-12 bg-[#10223a] shadow-[0_50px_90px_-30px_rgba(0,0,0,0.7),0_0_0_1px_rgba(236,239,232,0.04)] lg:origin-left lg:[transform:rotateY(-7deg)_rotateX(1.5deg)]">
+        <div className="relative lg:-mr-[max(2rem,calc((100vw-1280px)/2+2rem))] lg:pb-6">
+          <div aria-hidden="true" className="absolute inset-0 hidden translate-x-6 -translate-y-5 rounded-[10px] border border-paper/10 bg-paper/[0.035] lg:block" />
+          <div aria-hidden="true" className="absolute inset-0 hidden translate-x-3 -translate-y-2.5 rounded-[10px] border border-paper/10 bg-paper/[0.05] lg:block" />
+          <div className="relative rounded-[10px] border border-paper/20 bg-[#10223a] shadow-[0_50px_90px_-30px_rgba(0,0,0,0.75)] lg:pr-8">
             <HeroStage first={first} />
           </div>
         </div>

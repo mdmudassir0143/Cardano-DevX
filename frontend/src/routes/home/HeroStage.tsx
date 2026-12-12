@@ -25,9 +25,9 @@ const ROWS = 6;
 const ROW = 64;
 const Y0 = 20;
 const BX = 96;
-const BAR_END = 540;
+const BAR_END = 530;
 const BH = 38;
-const CHIP = { x: 652, w: 100, h: 44 };
+const PANEL = { x: 636, w: 124 };
 const STEPS = ["Bidding", "Reveal", "Clearing", "Funded"];
 const LOT_ADA = 100_000;
 const GREEN = "#5F7F78";
@@ -49,7 +49,6 @@ function layout(input: ClearingInput) {
   const rateBps = c.kind === "clear" ? c.rateBps : null;
   const accepted = c.kind === "clear" ? c.accepted : 0;
   const vh = Y0 + Math.max(4, rates.length) * ROW + 12;
-  const chipY = vh / 2 - 36;
   const rowTop = (k: number) => Y0 + k * ROW;
   const maxN = Math.max(1, ...hist.slice(0, ROWS).map(([, n]) => n));
   const bw = Math.min(150, (BAR_END - BX - (maxN - 1) * 6) / maxN);
@@ -60,7 +59,7 @@ function layout(input: ClearingInput) {
   // Lowest rates win first; ties fill in arrival order.
   [...bids].sort((a, b) => a.rate - b.rate || a.col - b.col).slice(0, accepted).forEach((b) => (b.win = true));
   const clearRow = rateBps === null ? -1 : rates.indexOf(rateBps);
-  return { vh, chipY, rates, bids, rateBps, accepted, clearRow, rowTop, target: input.targetLots, bw, counts: hist.slice(0, ROWS).map(([, n]) => n) };
+  return { vh, rates, bids, rateBps, accepted, clearRow, rowTop, target: input.targetLots, bw, counts: hist.slice(0, ROWS).map(([, n]) => n) };
 }
 
 function reduced() {
@@ -72,9 +71,10 @@ interface Readout {
   bids: number;
   lots: number;
   rate: number;
+  funded: number;
 }
 
-function Stage({ set, still, onDone, onReadout }: { set: StageSet; still: boolean; onDone: () => void; onReadout: (r: Readout) => void }) {
+function Stage({ set, still, funded, onDone, onReadout }: { set: StageSet; still: boolean; funded: number; onDone: () => void; onReadout: (r: Readout) => void }) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const root = useRef<SVGSVGElement>(null);
   const [measure, bounds] = useMeasure();
@@ -84,13 +84,13 @@ function Stage({ set, still, onDone, onReadout }: { set: StageSet; still: boolea
   const N = g.bids.length;
   const BW = g.bw;
   const wins = g.bids.filter((b) => b.win);
-  const tokenPos = (n: number) => ({ x: CHIP.x + 18 + (n % 4) * 21, y: g.chipY + 13 + Math.floor(n / 4) * 15 });
+  const tokenPos = (n: number) => ({ x: PANEL.x + 19 + (n % 4) * 27, y: Y0 + 128 + Math.floor(n / 4) * 18 });
 
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
     const q = (s: string) => Array.from(el.querySelectorAll<SVGElement>(s));
-    const final: Readout = { phase: 3, bids: N, lots: g.accepted, rate: g.rateBps ?? 0 };
+    const final: Readout = { phase: 3, bids: N, lots: g.accepted, rate: g.rateBps ?? 0, funded: g.accepted };
     const topRate = g.rates[0] ?? 0;
     const lineY = (k: number) => g.rowTop(k) + 56;
     const tl = createTimeline({ autoplay: false, defaults: { ease: "out(3)" } });
@@ -105,15 +105,15 @@ function Stage({ set, still, onDone, onReadout }: { set: StageSet; still: boolea
 
     if (!still) tl.add(el, { opacity: [0, 1], duration: 450, ease: "inOut(2)" }, 0);
     // Bidding
-    tl.call(() => onReadout({ phase: 0, bids: 0, lots: 0, rate: topRate }), 0);
+    tl.call(() => onReadout({ phase: 0, bids: 0, lots: 0, rate: topRate, funded: 0 }), 0);
     g.bids.forEach((_, i) => {
       const at = 200 + i * 240;
       tl.add(q(".mv")[i], { x: 0, rotate: 0, duration: 800, ease: spring({ bounce: 0.28, duration: 700 }) }, at);
-      tl.call(() => onReadout({ phase: 0, bids: i + 1, lots: 0, rate: topRate }), at + 120);
+      tl.call(() => onReadout({ phase: 0, bids: i + 1, lots: 0, rate: topRate, funded: 0 }), at + 120);
     });
     const tR = 200 + N * 240 + 900;
     // Reveal
-    tl.call(() => onReadout({ phase: 1, bids: N, lots: 0, rate: topRate }), tR);
+    tl.call(() => onReadout({ phase: 1, bids: N, lots: 0, rate: topRate, funded: 0 }), tR);
     g.bids.forEach((_, i) => {
       const at = tR + i * 120;
       const grp = q(".bid")[i];
@@ -128,16 +128,16 @@ function Stage({ set, still, onDone, onReadout }: { set: StageSet; still: boolea
     });
     const tC = tR + N * 120 + 800;
     // Clearing
-    tl.call(() => onReadout({ phase: 2, bids: N, lots: 0, rate: topRate }), tC);
+    tl.call(() => onReadout({ phase: 2, bids: N, lots: 0, rate: topRate, funded: 0 }), tC);
     const sweep = Math.max(700, Math.max(0, g.clearRow) * 420);
     tl.add(q(".line"), { opacity: 1, duration: 300 }, tC);
     if (g.clearRow >= 0) {
       tl.add(q(".line"), { y: lineY(g.clearRow), duration: sweep, ease: "inOut(2)" }, tC + 300);
-      tl.call(() => onReadout({ phase: 2, bids: N, lots: 0, rate: g.rateBps ?? topRate }), tC + 300);
+      tl.call(() => onReadout({ phase: 2, bids: N, lots: 0, rate: g.rateBps ?? topRate, funded: 0 }), tC + 300);
       for (let k = 0; k <= g.clearRow; k++) {
         const at = tC + 300 + (g.clearRow === 0 ? sweep * 0.5 : (k / g.clearRow) * sweep * 0.9);
         const cum = Math.min(g.target, g.bids.filter((b) => b.row <= k).length);
-        tl.call(() => onReadout({ phase: 2, bids: N, lots: cum, rate: g.rateBps ?? topRate }), at);
+        tl.call(() => onReadout({ phase: 2, bids: N, lots: cum, rate: g.rateBps ?? topRate, funded: 0 }), at);
         const here = g.bids.map((b, i) => (b.row === k && b.win ? q(".barg")[i] : null)).filter(Boolean) as SVGElement[];
         if (here.length) tl.add(here, { opacity: 1, scaleX: 1, duration: 260, delay: stagger(60) }, at);
       }
@@ -148,23 +148,25 @@ function Stage({ set, still, onDone, onReadout }: { set: StageSet; still: boolea
     tl.add(q(".shine"), { x: [-90, 700], duration: 1100, ease: "inOut(2)" }, tCe);
     const tF = tCe + 900;
     // Funded
-    tl.call(() => onReadout(final), tF);
+    tl.call(() => onReadout({ ...final, funded: 0 }), tF);
     tl.add(q(".tcol"), { opacity: 1, duration: 400 }, tF);
     tl.add(q(".chip-edge"), { stroke: "#E3C878", duration: 400 }, tF + 600);
-    tl.add(q(".line"), { opacity: 0, duration: 500 }, tF);
     wins.forEach((b, n) => {
       const at = tF + n * 150;
       const i = g.bids.indexOf(b);
       const dest = tokenPos(n);
       tl.add(q(".bar")[i], { opacity: 0, duration: 260 }, at);
-      tl.add(q(".barg")[i], { opacity: 0.38, duration: 260 }, at);
+      tl.add(q(".barg")[i], { opacity: 0.55, duration: 260 }, at);
       tl.add(q(".tok")[i], { opacity: [0, 1], scale: [0.6, 1], duration: 260 }, at);
-      tl.add(q(".tok")[i], { x: dest.x - (b.x + BW / 2), y: dest.y - (b.y + BH / 2), scale: 0.62, duration: 800, ease: "inOut(2)" }, at + 240);
+      // Slide right along the row first, then down or up, so a token never crosses the clearing line.
+      tl.add(q(".tok")[i], { x: dest.x - (b.x + BW / 2), scale: 0.62, duration: 520, ease: "inOut(2)" }, at + 240);
+      tl.add(q(".tok")[i], { y: dest.y - (b.y + BH / 2), duration: 380, ease: "inOut(2)" }, at + 760);
+      tl.call(() => onReadout({ ...final, funded: n + 1 }), at + 1100);
     });
-    const tEnd = tF + wins.length * 150 + 1300;
+    const tEnd = tF + wins.length * 150 + 1500;
     if (still) {
       // Static frame: the cleared ladder, winners in gilt, with the final caption.
-      tl.seek(tF + wins.length * 150 + 1100);
+      tl.seek(tF + wins.length * 150 + 1400);
       onReadout(final);
       return () => void tl.revert();
     }
@@ -191,17 +193,17 @@ function Stage({ set, still, onDone, onReadout }: { set: StageSet; still: boolea
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [set, still]);
 
-  const hatch = (id: string, line: string) => (
+  const hatch = (id: string, bg: string, bgOpacity: number, line: string, lineOpacity: number) => (
     <pattern id={`${uid}-${id}`} width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-      <rect width="4" height="4" fill="#ECEFE8" />
-      <line x1="0" y1="0" x2="0" y2="4" stroke={line} strokeWidth="1.6" />
+      <rect width="4" height="4" fill={bg} fillOpacity={bgOpacity} />
+      <line x1="0" y1="0" x2="0" y2="4" stroke={line} strokeOpacity={lineOpacity} strokeWidth="1.6" />
     </pattern>
   );
   return (
     <svg ref={(n) => { root.current = n; measure(n as unknown as HTMLElement); }} viewBox={`0 0 ${VW} ${g.vh}`} className="block h-auto w-full overflow-visible" aria-hidden="true" focusable="false">
       <defs>
-        {hatch("hi", "#14263A")}
-        {hatch("hg", "#B8913A")}
+        {hatch("hi", "#ECEFE8", 0.1, "#ECEFE8", 0.72)}
+        {hatch("hg", "#B8913A", 0.45, "#E3C878", 0.95)}
       </defs>
       {g.rates.map((r, k) => (
         <g key={r}>
@@ -216,15 +218,22 @@ function Stage({ set, still, onDone, onReadout }: { set: StageSet; still: boolea
         </g>
       ))}
       <g className="tcol">
-        <rect className="chip-edge" x={CHIP.x} y={g.chipY} width={CHIP.w} height={CHIP.h} rx="6" fill="#14263A" stroke={GREEN} strokeWidth="1" />
-        <text x={CHIP.x + CHIP.w / 2} y={g.chipY + CHIP.h + fs * 1.1} fontSize={fs * 0.85} textAnchor="middle" fill="#ECEFE8" style={{ fontFamily: "var(--font-sans)", fontWeight: 500 }}>
+        <rect className="chip-edge" x={PANEL.x} y={Y0} width={PANEL.w} height={g.vh - Y0 - 12} rx="6" fill="#0c1a2d" stroke={GREEN} strokeWidth="1" />
+        <text x={PANEL.x + 12} y={Y0 + 26} fontSize={fs * 0.9} fill="#9DB8B1" style={{ fontFamily: "var(--font-sans)", fontWeight: 500 }}>
           Treasury
         </text>
+        <text x={PANEL.x + 12} y={Y0 + 62} fontSize={Math.min(fs * 1.2, 20)} fill={funded ? "#E3C878" : "#ECEFE8"} style={{ fontFamily: "var(--font-display)", fontWeight: 600 }}>
+          {`₳ ${(funded * LOT_ADA).toLocaleString("en-US")}`}
+        </text>
+        <text x={PANEL.x + 12} y={Y0 + 88} fontSize={fs * 0.8} fill="#9DB8B1" style={{ fontFamily: "var(--font-sans)" }}>
+          {funded === 1 ? "1 lender" : `${funded} lenders`}
+        </text>
+        <line x1={PANEL.x + 12} x2={PANEL.x + PANEL.w - 12} y1={Y0 + 104} y2={Y0 + 104} stroke={GREEN} strokeWidth="0.6" />
       </g>
       {g.bids.map((b, i) => (
         <g key={i} className="bid" transform={`translate(${b.x} ${b.y})`}>
           <g className="mv" style={{ transformBox: "fill-box" }}>
-            <rect className="bar" width={BW} height={BH} fill={`url(#${uid}-hi)`} stroke="#ECEFE8" strokeWidth="0.8" />
+            <rect className="bar" width={BW} height={BH} fill={`url(#${uid}-hi)`} stroke="#ECEFE8" strokeOpacity="0.8" strokeWidth="1" />
             <rect className="barg" width={BW} height={BH} fill={`url(#${uid}-hg)`} stroke="#E3C878" strokeWidth="1.6" />
             <g className="env" style={{ transformBox: "fill-box", transformOrigin: "center" }}>
               <rect width={BW} height={BH} fill="#ECEFE8" stroke="#14263A" strokeWidth="0.6" />
@@ -241,11 +250,19 @@ function Stage({ set, still, onDone, onReadout }: { set: StageSet; still: boolea
           </g>
         </g>
       ))}
-      <g className="line">
+      <clipPath id={`${uid}-lc`}>
+          <rect x="0" y="-12" width="610" height="40" />
+        </clipPath>
+      <g className="line" clipPath={`url(#${uid}-lc)`}>
         <rect x="0" y="-9" width="610" height="18" fill="#E3C878" opacity="0.16" rx="9" />
         <rect x="0" y="-1.5" width="610" height="3" fill="#B8913A" />
         <rect x="0" y="-1.5" width="610" height="3" fill="#E3C878" opacity="0.5" />
         <rect className="shine" x="0" y="-2.5" width="90" height="5" fill="#E3C878" opacity="0.9" />
+        {scale > 0.6 && g.rateBps !== null && (
+          <text x="606" y="17" fontSize="12" textAnchor="end" fill="#E3C878" style={{ fontFamily: "var(--font-sans)", fontWeight: 500 }}>
+            {`Clears ${formatRate(g.rateBps)}`}
+          </text>
+        )}
       </g>
     </svg>
   );
@@ -254,7 +271,6 @@ function Stage({ set, still, onDone, onReadout }: { set: StageSet; still: boolea
 const lent = (n: number) => `₳ ${(n * LOT_ADA).toLocaleString("en-US")}`;
 
 const PILL = ["Taking bids", "Revealing", "Clearing", "Cleared"];
-const CLOCK = ["Bids close in 2d 03h", "Reveal ends in 19h 24m", "Clearing now", "Funded"];
 
 export function HeroStage({ first }: { first: StageSet }) {
   const sets = useMemo(() => [first, ...MORE_SETS], [first]);
@@ -262,10 +278,10 @@ export function HeroStage({ first }: { first: StageSet }) {
   const [still] = useState(reduced);
   const set = sets[idx % sets.length];
   const g = useMemo(() => layout(set.input), [set]);
-  const [r, setR] = useState<Readout>({ phase: still ? 3 : 0, bids: 0, lots: 0, rate: 0 });
+  const [r, setR] = useState<Readout>({ phase: still ? 3 : 0, bids: 0, lots: 0, rate: 0, funded: 0 });
   const label = `${set.example ? "Example auction" : "Auction"} ${set.loanId.slice(0, 4)} ${g.rateBps === null ? "failed to fill" : `cleared ${formatRate(g.rateBps)}`}`;
   useEffect(() => {
-    if (still) setR({ phase: 3, bids: g.bids.length, lots: g.accepted, rate: g.rateBps ?? 0 });
+    if (still) setR({ phase: 3, bids: g.bids.length, lots: g.accepted, rate: g.rateBps ?? 0, funded: g.accepted });
   }, [still, g]);
   const phase = r.phase;
   return (
@@ -275,10 +291,17 @@ export function HeroStage({ first }: { first: StageSet }) {
           <span className="truncate font-display text-lead font-semibold">{set.name ?? "Northgate treasury"}</span>
           <span className={`shrink-0 rounded-full border px-2.5 py-0.5 text-caption transition-colors duration-300 ${phase === 3 ? "border-gilt-light/70 text-gilt-light" : phase === 2 ? "border-paper/60 text-paper" : "border-verdigris-light/60 text-verdigris-light"}`}>{PILL[phase]}</span>
         </div>
-        <span className="num text-caption text-guilloche-light">{CLOCK[phase]}</span>
+        <ol className="flex items-center gap-1.5 text-[0.7rem] sm:gap-2">
+          {STEPS.map((s, i) => (
+            <li key={s} className={`flex items-center gap-1.5 transition-colors duration-300 ${i === phase ? "text-paper" : i < phase ? "text-guilloche-light" : "text-paper/35"}`}>
+              <span className={`size-1.5 rounded-full ${i <= phase ? (i === 3 ? "bg-gilt-light" : "bg-verdigris-light") : "bg-paper/25"}`} />
+              {s}
+            </li>
+          ))}
+        </ol>
       </div>
       <div className="px-4 pt-4 sm:px-5">
-        <Stage key={`${idx}-${still}`} set={set} still={still} onDone={() => setIdx((n) => n + 1)} onReadout={setR} />
+        <Stage key={`${idx}-${still}`} set={set} still={still} funded={r.funded} onDone={() => setIdx((n) => n + 1)} onReadout={setR} />
       </div>
       <div aria-hidden="true" className="mt-3 flex items-end justify-between gap-4 border-t border-paper/12 px-4 py-4 sm:px-5">
         <div className="min-h-[3.4rem]">
@@ -311,11 +334,6 @@ export function HeroStage({ first }: { first: StageSet }) {
             </>
           )}
         </div>
-        <ol className="flex shrink-0 gap-1.5">
-          {STEPS.map((s, i) => (
-            <li key={s} title={s} className={`h-1.5 w-7 transition-colors duration-300 sm:w-9 ${i <= phase ? (i === 3 ? "bg-gilt-light" : "bg-verdigris-light") : "bg-paper/20"}`} />
-          ))}
-        </ol>
       </div>
     </figure>
   );
