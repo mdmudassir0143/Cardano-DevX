@@ -2,8 +2,10 @@
 //   https://raw.githubusercontent.com/input-output-hk/contracts-library/main/offchain/meshjs/e2e/src/cip113/deploy.ts
 // Copyright 2026 Input Output (Hong Kong) Ltd. Licensed under the Apache
 // License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0).
-// Changes: import specifiers only (NodeNext ".js" suffixes; "../devnet" is
-// the vendored ./devnet.ts).
+// Changes: import specifiers (NodeNext ".js" suffixes; "../devnet" is the
+// vendored ./devnet.ts); the IssuanceCborHex reference is selected by its
+// token, since the always-fail address is shared by every deployment on one
+// chain (Gilt task 12).
 
 /**
  * Deploys the CIP-113 core on a devnet (test bootstrap), in the documented
@@ -301,7 +303,9 @@ export async function deployCore(
 
   const [protocolParams, cborHex, originNode] = await Promise.all([
     firstUtxoAt(provider, core.paramsPolicy),
-    firstUtxoAt(provider, core.alwaysFailHash),
+    // The always-fail address is shared by every deployment (constant
+    // nonce): pick this deployment's IssuanceCborHex UTxO by its token.
+    firstUtxoAt(provider, core.alwaysFailHash, core.cborHexCs + ISSUANCE_CBOR_HEX_NAME),
     firstUtxoAt(provider, core.registryNodeCs),
   ]);
 
@@ -317,10 +321,13 @@ export async function deployCore(
 async function firstUtxoAt(
   provider: Provider,
   paymentHash: string,
+  unit?: string,
 ): Promise<UTxO> {
   const address = scriptAddressOf(paymentHash, NETWORK_ID);
   for (let i = 0; i < 30; i++) {
-    const utxos = await provider.fetchAddressUTxOs(address);
+    const utxos = (await provider.fetchAddressUTxOs(address)).filter(
+      (u) => !unit || u.output.amount.some((a) => a.unit === unit),
+    );
     if (utxos.length > 0) return utxos[utxos.length - 1];
     await new Promise((r) => setTimeout(r, 1000));
   }
