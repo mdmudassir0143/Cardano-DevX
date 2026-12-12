@@ -66,6 +66,8 @@ export interface CrankOptions {
   submit?: (r: BuiltResult & { built: BuiltTx }) => Promise<unknown>;
   /** Bids per Fund transaction (default MAX_FUND_BATCH). */
   fundBatch?: number;
+  /** Only these loans (default: every loan of the deployment). */
+  loanIds?: string[];
 }
 
 const refKey = (r: OneShot) => `${r.txHash}#${r.outputIndex}`;
@@ -182,6 +184,7 @@ export async function crank(d: GiltDeployment, w: Wallet, env?: ChainEnv, opts: 
   };
 
   for (const a of auctions) {
+    if (opts.loanIds && !opts.loanIds.includes(a.loanId)) continue;
     try {
       await crankLoan(a);
     } catch (err) {
