@@ -9,8 +9,14 @@
 // that exact asset in a spent input when Settings `require_attestation` is on.
 //
 // Trust: the attestor only gates who can create a loan request. It never
-// signs, spends or receives anything in a Gilt script action. See
-// midnight/README.md.
+// signs, spends or receives anything in a Gilt script action. The Midnight
+// indexer it reads is part of the trust base: the attestor mints on whatever
+// status and state the indexer reports, so run your own indexer and node and
+// reach them over TLS. See midnight/README.md.
+//
+// Off-chain support is for key attestors only (Settings `attestor =
+// VerificationKey`); a script attestor is accepted on-chain but this module
+// does not build its mints.
 //
 // The Midnight contract state is decoded by an injected `decode` function
 // (midnight/src/decode.ts uses @midnight-ntwrk/compact-runtime), so this
@@ -74,6 +80,46 @@ export async function mintAttestation(env: ChainEnv, w: Wallet, borrower: Creden
   return { txHex: built.tx, txHash: built.txHash, built };
 }
 
+/**
+ * The credential hashes the key attestor has already minted for, read from the
+ * chain. Seed `AttestorState.minted` with it on start so a restart does not
+ * mint again. Two sources, unioned: the provider's policy-assets listing
+ * (`fetchCollectionAssets`; Blockfrost has it, Yaci Store does not) and the
+ * attestor address's transaction history (`fetchAddressTxs` + `fetchUTxOs`:
+ * every mint is paid from that address). Throws if the provider has neither.
+ */
+export async function mintedFromChain(env: ChainEnv, attestor: { address: string; keyHash: string }): Promise<Set<string>> {
+  const policy = attestorPolicyId({ kind: "key", hash: attestor.keyHash });
+  type Listing = { assets: { unit: string }[]; next?: string | number | null };
+  const p = env.provider as {
+    fetchCollectionAssets?: (policy: string, cursor?: number | string) => Promise<Listing>;
+    fetchAddressTxs?: (address: string) => Promise<{ hash: string }[]>;
+    fetchUTxOs: (hash: string) => Promise<{ output: { amount: { unit: string }[] } }[]>;
+  };
+  const hasListing = typeof p.fetchCollectionAssets === "function";
+  const hasHistory = typeof p.fetchAddressTxs === "function";
+  if (!hasListing && !hasHistory) throw new Error("the provider can neither list a policy's assets (fetchCollectionAssets) nor an address's transactions (fetchAddressTxs)");
+  const out = new Set<string>();
+  const take = (unit: string) => {
+    if (unit.startsWith(policy) && HASH28.test(unit.slice(56))) out.add(unit.slice(56));
+  };
+  if (hasListing) {
+    let cursor: number | string = 1;
+    for (let page = 0; page < 1000; page++) {
+      const r = await p.fetchCollectionAssets!(policy, cursor);
+      for (const a of r.assets) take(a.unit);
+      if (r.assets.length === 0 || r.next === undefined || r.next === null || r.next === cursor) break;
+      cursor = r.next;
+    }
+  }
+  if (hasHistory) {
+    for (const tx of await p.fetchAddressTxs!(attestor.address)) {
+      for (const u of await p.fetchUTxOs(tx.hash)) for (const a of u.output.amount) take(a.unit);
+    }
+  }
+  return out;
+}
+
 /** Throw unless the deployment's Settings name `keyHash` as the (key) attestor. */
 export async function checkSettingsAttestor(d: GiltDeployment, keyHash: string, env: ChainEnv): Promise<void> {
   const { params } = await readSettings(d, env);
@@ -119,11 +165,30 @@ const LATEST_ACTION = `query GiltAttestorLatest($address: HexEncoded!) {
   }
 }`;
 
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
+
+/**
+ * The indexer is trusted (the attestor mints on what it reports), so only
+ * https is accepted, except plain http to a loopback host (a local indexer).
+ */
+export function assertIndexerUrl(url: string): void {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    throw new Error(`Midnight indexer URL is not a URL: ${url}`);
+  }
+  if (u.protocol === "https:") return;
+  if (u.protocol === "http:" && LOOPBACK.has(u.hostname)) return;
+  throw new Error(`Midnight indexer URL must be https (or http to localhost/127.0.0.1): ${url}`);
+}
+
 /**
  * A Midnight indexer client over the GraphQL HTTP endpoint (API v4, e.g.
  * `https://indexer.preprod.midnight.network/api/v4/graphql`).
  */
 export function midnightIndexer(url: string, fetchImpl: typeof fetch = fetch): MidnightIndexer {
+  assertIndexerUrl(url);
   return {
     async latestAction(address) {
       const res = await fetchImpl(url, {
@@ -256,6 +321,20 @@ export async function runAttestor(
     } catch (err) {
       opts.onPass?.({ minted: [], skipped: [], errors: [err instanceof Error ? err.message : String(err)] });
     }
-    await new Promise((r) => setTimeout(r, interval));
+    await abortableSleep(interval, opts.signal);
   }
+}
+
+/** Sleep `ms`, returning early when `signal` aborts. */
+function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) return resolve();
+    const t = setTimeout(done, ms);
+    function done() {
+      clearTimeout(t);
+      signal?.removeEventListener("abort", done);
+      resolve();
+    }
+    signal?.addEventListener("abort", done, { once: true });
+  });
 }

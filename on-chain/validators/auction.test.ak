@@ -294,7 +294,7 @@ test create_ok_attestation_not_required_ignores_terms() {
 test create_fails_attestation_self_minted_policy() fail {
   // The borrower mints its own "attestation" under a policy it controls.
   let k = fixtures.key(7)
-  let own = #"1111111111111111111111111111111111111111111111111111111111"
+  let own = #"11111111111111111111111111111111111111111111111111111111"
   att_create(
     Some(VerificationKey(k)),
     own,

@@ -683,7 +683,9 @@ the funding cutoff (G24; `fund_fails_after_loan_start`,
   without it. A leaked attestor key can attest anyone (the gate degrades to
   "open"), and an issued token cannot be revoked; governance answers either by
   rotating `attestor` through a Settings update, which orphans every token of
-  the old policy.
+  the old policy. The attestor in turn trusts the Midnight indexer it reads
+  (run your own node and indexer over TLS) and the KYB operator, who fixes each
+  member's Cardano credential in its Merkle leaf.
 - **Coupon fungibility.** Coupons of equal amount and loan tag are fungible
   across steps (library behaviour).
 - **Smart-wallet payout.** `payout` must not be a smart-wallet script address;

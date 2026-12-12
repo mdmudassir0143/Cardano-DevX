@@ -25,10 +25,22 @@ With the flag off (the default), Gilt works without Midnight at all.
   answers both through a Settings update: rotate `attestor` (old tokens stop
   working, because the token policy is derived from the attestor) or turn
   `require_attestation` off.
-- **The KYB operator is trusted too**, on Midnight: it audits members off-chain
-  and adds one leaf per approved member (`addMember`). The proof shows that the
-  borrower owns some leaf with a reserve at or above the threshold. It does not
-  show which leaf or the reserve.
+- **The Midnight indexer is part of the trust base.** The attestor does not
+  verify proofs or Midnight blocks itself. It mints on whatever transaction
+  status and contract state the indexer reports. A lying or compromised
+  indexer (or a man in the middle) can make the attestor mint for anyone. Run
+  your own Midnight node and indexer, reach them over TLS, and point the
+  attestor only at that. `midnightIndexer()` rejects any URL that is not
+  `https`, except plain `http` to `localhost`, `127.0.0.1` or `[::1]`.
+- **The KYB operator is trusted too**, on Midnight. It audits members off-chain:
+  identity, reserve, and the Cardano credential the member will borrow with.
+  It adds one leaf per approved member (`addMember`), and the leaf commits to
+  all three. The proof shows that the caller owns some leaf with a reserve at or
+  above the threshold. It does not show which leaf or the reserve.
+- **Eligibility is not delegable.** `attest(credential, isScript)` recomputes
+  the leaf with the given credential. A credential (or key/script flag) other
+  than the one the operator approved yields a leaf that is not in the tree, so
+  the call fails. A nullifier limits each member to one attestation.
 
 ## What is on each chain
 
@@ -38,10 +50,11 @@ With the flag off (the default), Gilt works without Midnight at all.
 | Private | member secret key, audited reserve, which leaf | nothing |
 | Public | the Merkle root used, a nullifier, the Cardano credential hash | the eligibility token |
 
-- **Leaf** = `persistentHash(Leaf { "gilt:kyb:leaf", publicKey(sk), reserve })`.
-- **`attest(credential, isScript)`** proves leaf membership (`checkRoot`) and
-  `reserve >= reserveThreshold`, spends a nullifier (one attestation per
-  member) and inserts the Cardano credential hash into `eligible`.
+- **Leaf** = `persistentHash(Leaf { "gilt:kyb:leaf", publicKey(sk), reserve, credential, isScript })`.
+- **`attest(credential, isScript)`** proves membership of that leaf
+  (`checkRoot`) and `reserve >= reserveThreshold`. It spends a nullifier (one
+  attestation per member) and inserts the Cardano credential hash into
+  `eligible`.
 - **Token** (minted by `off-chain/src/gilt/attestor.ts`): the policy is the
   native script `sig(attestor key)`, the name is the credential hash, and the
   quantity is 1. It is sent to the credential's enterprise address. CreateAuction
@@ -67,6 +80,14 @@ With the flag off (the default), Gilt works without Midnight at all.
   submission is retried on the next pass.
 - `checkSettingsAttestor(d, keyHash)` refuses to start if the Settings do not
   name this key.
+- `mintedFromChain(env, attestor)` rebuilds the "already minted" set from the
+  chain on start, so a restart does not mint twice. It reads the policy's
+  asset listing where the provider has one (Blockfrost) and the attestor
+  address's transaction history (also on Yaci). `runAttestor` stops promptly
+  when its abort signal fires.
+- **Only key attestors are supported off-chain.** The on-chain check also
+  accepts a script attestor (any policy whose hash is the Settings `attestor`
+  script hash), but this module only builds `sig(attestor key)` mints.
 - The state decoder is injected. `src/decode.ts` here (`eligibleFromStateHex`)
   uses `@midnight-ntwrk/compact-runtime` to deserialize the indexer's `state`
   hex. This keeps the Cardano package free of Midnight dependencies.
@@ -94,9 +115,12 @@ about 30 MB).
 
 The tests in `src/eligibility.test.ts` run the compiled contract's circuits in
 JavaScript. They are the same logic the ZK circuits enforce, but no proof is
-generated or verified. The cases: a member attests; below-threshold, wrong
-reserve, non-member and double attestation are refused; only the operator adds
-members; the indexer-style state hex decodes.
+generated or verified. The cases:
+- a member attests its approved credential;
+- below-threshold, wrong-reserve, non-member and double attestations are refused;
+- attesting another credential is refused;
+- only the operator adds members;
+- the indexer-style state hex decodes.
 
 ## Not done
 
@@ -108,6 +132,6 @@ members; the indexer-style state hex decodes.
 - **`@meshsdk/midnight-setup` is not used.** Its latest release (1.9.0-beta.98)
   pins `@midnight-ntwrk/midnight-js-*` 2.0.2 and `compact-runtime` ^0.8.1. That
   predates ledger 9, which every public Midnight network now runs.
-- Binding the proof to the Cardano credential's owner (for example, a Cardano
-  signature checked in the circuit) is out of scope. A member chooses which
-  credential to attest, once.
+- The credential is fixed by the operator at audit time (in the leaf). A
+  Cardano signature checked in the circuit would remove that trust in the
+  operator, but it is out of scope.

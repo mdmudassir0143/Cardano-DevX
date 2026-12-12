@@ -15,8 +15,8 @@ build:
     @if [ -z "{{compact}}" ]; then echo "• compact CLI not found — skipping the Midnight build (see midnight/README.md)."; else "{{compact}}" compile contracts/eligibility.compact contracts/managed/eligibility; fi
 
 # Run the compiled circuits locally (no Midnight network needed).
-test: _install
-    @if [ -z "{{compact}}" ]; then echo "• compact CLI not found — skipping the Midnight tests (see midnight/README.md)."; else just build && npm run --silent typecheck && npm run --silent test; fi
+test:
+    @if [ -z "{{compact}}" ]; then echo "• compact CLI not found — skipping the Midnight tests (see midnight/README.md)."; else just _install build && npm run --silent typecheck && npm run --silent test; fi
 
 clean:
     @rm -rf node_modules contracts/managed

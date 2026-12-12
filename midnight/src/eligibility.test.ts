@@ -43,9 +43,16 @@ const as = (ctx: Ctx, circuitId: string, privateState: EligibilityPrivateState):
 });
 const stateOf = (ctx: Ctx) => ledger(ctx.callContext.currentQueryContext.state);
 
-/** Operator adds a member (secret `sk`, audited `reserve`); returns the new context. */
-async function addMember(contract: Contract<EligibilityPrivateState>, ctx: Ctx, sk: Uint8Array, reserve: bigint): Promise<Ctx> {
-  const leaf = pureCircuits.leafOf(pureCircuits.publicKey(sk), reserve);
+/** Operator adds a member (secret `sk`, audited `reserve`, approved Cardano credential); returns the new context. */
+async function addMember(
+  contract: Contract<EligibilityPrivateState>,
+  ctx: Ctx,
+  sk: Uint8Array,
+  reserve: bigint,
+  credential: Uint8Array = cred(1),
+  isScript = false,
+): Promise<Ctx> {
+  const leaf = pureCircuits.leafOf(pureCircuits.publicKey(sk), reserve, credential, isScript);
   const r = await contract.impureCircuits.addMember(as(ctx, "addMember", { secretKey: OPERATOR, reserve: 0n }), leaf);
   return r.context;
 }
@@ -53,7 +60,7 @@ async function addMember(contract: Contract<EligibilityPrivateState>, ctx: Ctx, 
 describe("eligibility contract", () => {
   it("a KYB member with reserve >= threshold attests a Cardano credential", async () => {
     const { contract, ctx } = await setup();
-    const c1 = await addMember(contract, ctx, key(7), THRESHOLD + 1n);
+    const c1 = await addMember(contract, ctx, key(7), THRESHOLD + 1n, cred(0xab));
     const r = await contract.impureCircuits.attest(as(c1, "attest", { secretKey: key(7), reserve: THRESHOLD + 1n }), cred(0xab), false);
     const l = stateOf(r.context);
     expect(l.attestations).toBe(1n);
@@ -88,12 +95,24 @@ describe("eligibility contract", () => {
 
   it("allows one attestation per member (nullifier)", async () => {
     const { contract, ctx } = await setup();
-    const c1 = await addMember(contract, ctx, key(7), THRESHOLD);
+    const c1 = await addMember(contract, ctx, key(7), THRESHOLD, cred(1), true);
     const me = { secretKey: key(7), reserve: THRESHOLD };
     const r = await contract.impureCircuits.attest(as(c1, "attest", me), cred(1), true);
-    await expect(contract.impureCircuits.attest(as(r.context, "attest", me), cred(2), false)).rejects.toThrow(
+    await expect(contract.impureCircuits.attest(as(r.context, "attest", me), cred(1), true)).rejects.toThrow(
       "this member already attested",
     );
+  });
+
+  it("a member cannot attest a credential other than the one the operator put in its leaf", async () => {
+    const { contract, ctx } = await setup();
+    const c1 = await addMember(contract, ctx, key(7), THRESHOLD, cred(1), false);
+    const me = { secretKey: key(7), reserve: THRESHOLD };
+    // Another credential, or the same hash with the other key/script flag: not in the tree.
+    await expect(contract.impureCircuits.attest(as(c1, "attest", me), cred(2), false)).rejects.toThrow(/path is not for this member|not a KYB member/);
+    await expect(contract.impureCircuits.attest(as(c1, "attest", me), cred(1), true)).rejects.toThrow(/path is not for this member|not a KYB member/);
+    // Its own credential still works.
+    const r = await contract.impureCircuits.attest(as(c1, "attest", me), cred(1), false);
+    expect(eligibleOf(stateOf(r.context))).toEqual([{ hash: "01".repeat(28), kind: "key" }]);
   });
 
   it("only the operator adds members", async () => {
@@ -105,7 +124,7 @@ describe("eligibility contract", () => {
 
   it("decodes a serialized contract state (the indexer's `state` hex) into eligible credentials", async () => {
     const { contract, ctx } = await setup();
-    const c1 = await addMember(contract, ctx, key(7), THRESHOLD);
+    const c1 = await addMember(contract, ctx, key(7), THRESHOLD, cred(0x5c), true);
     const r = await contract.impureCircuits.attest(as(c1, "attest", { secretKey: key(7), reserve: THRESHOLD }), cred(0x5c), true);
     const cs = new RT.ContractState();
     cs.data = r.context.callContext.currentQueryContext.state;

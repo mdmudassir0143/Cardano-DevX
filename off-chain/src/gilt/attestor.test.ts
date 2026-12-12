@@ -15,9 +15,12 @@ import {
   attestorPolicyId,
   type AttestorConfig,
   type AttestorState,
+  assertIndexerUrl,
   checkSettingsAttestor,
   midnightIndexer,
   mintAttestation,
+  mintedFromChain,
+  runAttestor,
 } from "./attestor.js";
 import type { BuiltResult } from "./auction.js";
 import type { ChainEnv } from "./tx.js";
@@ -37,7 +40,7 @@ function fakeIndexer() {
     const body = box.errors ? { errors: box.errors } : { data: { contractAction: box.latest } };
     return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
   }) as unknown as typeof fetch;
-  return { calls, box, indexer: midnightIndexer("http://midnight.test/api/v4/graphql", fetchImpl) };
+  return { calls, box, indexer: midnightIndexer("https://midnight.test/api/v4/graphql", fetchImpl) };
 }
 
 /** A `ContractCall` as the v4 indexer serves it. */
@@ -63,6 +66,18 @@ describe("attestor policy", () => {
   it("a script attestor's policy is its hash; the token name is the borrower hash", () => {
     expect(attestorPolicyId({ kind: "script", hash: "ab".repeat(28) })).toBe("ab".repeat(28));
     expect(attestationUnit({ kind: "script", hash: "ab".repeat(28) }, { kind: "key", hash: BORROWER })).toBe("ab".repeat(28) + BORROWER);
+  });
+});
+
+describe("indexer URL (the indexer is trusted)", () => {
+  it("accepts https, and plain http only to a loopback host", () => {
+    for (const ok of ["https://indexer.preprod.midnight.network/api/v4/graphql", "http://localhost:8088/api/v4/graphql", "http://127.0.0.1:8088/x", "http://[::1]:8088/x"]) {
+      expect(() => assertIndexerUrl(ok)).not.toThrow();
+    }
+    for (const bad of ["http://indexer.preprod.midnight.network/api/v4/graphql", "http://10.0.0.5/x", "ws://localhost/x", "ftp://localhost/x", "not a url"]) {
+      expect(() => assertIndexerUrl(bad)).toThrow();
+    }
+    expect(() => midnightIndexer("http://indexer.example.com/api/v4/graphql")).toThrow(/https/);
   });
 });
 
@@ -175,6 +190,52 @@ describe("attestor", () => {
     expect(r1.errors).toHaveLength(1);
     cfg.submit = ok;
     expect((await attestorPass(cfg, state)).minted).toEqual([BORROWER]);
+  });
+
+  it("seeds `minted` from the chain so a restart does not mint again", async () => {
+    const policy = attestorPolicyId({ kind: "key", hash: ATTESTOR_KEY });
+    const pages: Record<string, { assets: { unit: string; quantity: string }[]; next: number | null }> = {
+      "1": { assets: [{ unit: policy + BORROWER, quantity: "1" }, { unit: policy + "abcd", quantity: "1" }], next: 2 },
+      "2": { assets: [{ unit: policy + OTHER, quantity: "2" }], next: null },
+    };
+    const asked: unknown[] = [];
+    const provider = Object.assign(Object.create(chain), {
+      fetchCollectionAssets: async (p: string, cursor: number) => {
+        asked.push([p, cursor]);
+        return pages[String(cursor)];
+      },
+    });
+    const seeded = await mintedFromChain({ ...env, provider }, cfg.attestor);
+    expect([...seeded].sort()).toEqual([BORROWER, OTHER].sort());
+    expect(asked).toEqual([[policy, 1], [policy, 2]]);
+    idx.box.latest = call();
+    expect((await attestorPass(cfg, { minted: seeded })).minted).toEqual([]);
+    expect(submitted).toHaveLength(0);
+    await expect(mintedFromChain({ ...env, provider: chain as never }, cfg.attestor)).rejects.toThrow(/fetchCollectionAssets/);
+  });
+
+  it("seeds `minted` from the attestor's transaction history when the provider has no policy listing", async () => {
+    // A real mint on the mock chain, then a provider with address history only (like Yaci Store).
+    const m = await mintAttestation(env, cfg.attestor, { kind: "key", hash: BORROWER });
+    chain.apply(m.built);
+    const provider = Object.assign(Object.create(chain), {
+      fetchAddressTxs: async (addr: string) => (addr === cfg.attestor.address ? [{ hash: m.txHash }] : []),
+      fetchUTxOs: async (hash: string) => (hash === m.txHash ? m.built.outputs.map((o, i) => ({ input: { txHash: hash, outputIndex: i }, output: { address: o.address, amount: Object.entries(o.value).map(([unit, q]) => ({ unit, quantity: String(q) })) } })) : []),
+    });
+    expect([...(await mintedFromChain({ ...env, provider }, cfg.attestor))]).toEqual([BORROWER]);
+  });
+
+  it("runAttestor stops promptly when aborted mid-sleep", async () => {
+    idx.box.latest = null;
+    const ac = new AbortController();
+    let passes = 0;
+    const t0 = Date.now();
+    const run = runAttestor(cfg, state, { intervalMs: 60_000, signal: ac.signal, onPass: () => passes++ });
+    await new Promise((r) => setTimeout(r, 50));
+    ac.abort();
+    await run;
+    expect(passes).toBe(1);
+    expect(Date.now() - t0).toBeLessThan(5_000);
   });
 
   it("refuses to run when Settings name a different attestor", async () => {

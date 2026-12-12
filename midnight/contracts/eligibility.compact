@@ -1,12 +1,14 @@
 // Gilt borrower eligibility on Midnight (optional add-on).
 //
-// A KYB operator audits a treasury off-chain (identity and reserves) and adds
-// one leaf per approved member to a Merkle tree. The leaf commits to the
-// member's public key and its audited reserve, never to its name. A member then
-// proves, in zero knowledge, that it owns some leaf of the tree whose reserve is
-// at least the public threshold, and names the Cardano credential that should
-// receive the eligibility token. The proof reveals neither which leaf nor the
-// reserve. A nullifier allows one attestation per member.
+// A KYB operator audits a treasury off-chain (identity, reserves and the
+// Cardano credential it borrows with) and adds one leaf per approved member to
+// a Merkle tree. The leaf commits to the member's public key, its audited
+// reserve and that Cardano credential, never to its name. A member then
+// proves, in zero knowledge, that it owns some leaf of the tree whose reserve
+// is at least the public threshold; the credential it attests must be the one
+// in its leaf, so eligibility cannot be handed to another credential. The proof
+// reveals neither which leaf nor the reserve. A nullifier allows one
+// attestation per member.
 //
 // The Gilt attestor (a disclosed key named in the Cardano Settings) watches the
 // `eligible` map through the Midnight indexer and mints one token per new
@@ -16,11 +18,14 @@ pragma language_version 0.29;
 
 import CompactStandardLibrary;
 
-/// Leaf preimage: the member's public key and its audited reserve (lovelace).
+/// Leaf preimage: the member's public key, its audited reserve (lovelace) and
+/// the Cardano credential the operator approved for it.
 struct Leaf {
   domain: Bytes<32>;
   memberPk: Bytes<32>;
   reserve: Uint<64>;
+  credential: Bytes<28>;
+  isScript: Boolean;
 }
 
 /// The operator's public key (hash of its secret). Only it adds members.
@@ -61,9 +66,10 @@ export pure circuit publicKey(sk: Bytes<32>): Bytes<32> {
   return persistentHash<Vector<2, Bytes<32>>>([pad(32, "gilt:kyb:pk"), sk]);
 }
 
-/// The leaf the operator inserts for a member key and an audited reserve.
-export pure circuit leafOf(memberPk: Bytes<32>, reserve: Uint<64>): Bytes<32> {
-  return persistentHash<Leaf>(Leaf { domain: pad(32, "gilt:kyb:leaf"), memberPk: memberPk, reserve: reserve });
+/// The leaf the operator inserts for a member key, an audited reserve and the
+/// approved Cardano credential (payment key hash or script hash).
+export pure circuit leafOf(memberPk: Bytes<32>, reserve: Uint<64>, credential: Bytes<28>, isScript: Boolean): Bytes<32> {
+  return persistentHash<Leaf>(Leaf { domain: pad(32, "gilt:kyb:leaf"), memberPk: memberPk, reserve: reserve, credential: credential, isScript: isScript });
 }
 
 circuit nullifier(sk: Bytes<32>): Bytes<32> {
@@ -76,12 +82,13 @@ export circuit addMember(leaf: Bytes<32>): [] {
   members.insert(disclose(leaf));
 }
 
-/// Member: prove membership with reserve >= threshold and mark `credential`
-/// (a Cardano payment key hash or script hash) eligible.
+/// Member: prove membership with reserve >= threshold and mark the
+/// `credential` of its own leaf (a Cardano payment key hash or script hash)
+/// eligible. Any other credential yields a leaf that is not in the tree.
 export circuit attest(credential: Bytes<28>, isScript: Boolean): [] {
   const sk = secretKey();
   const reserve = memberReserve();
-  const leaf = leafOf(publicKey(sk), reserve);
+  const leaf = leafOf(publicKey(sk), reserve, credential, isScript);
   const path = memberPath(leaf);
   assert(path.leaf == leaf, "path is not for this member");
   assert(members.checkRoot(disclose(merkleTreePathRoot<16, Bytes<32>>(path))), "not a KYB member");

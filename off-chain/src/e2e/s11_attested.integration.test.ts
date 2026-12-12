@@ -15,7 +15,7 @@ import { beforeAll, expect, it } from "vitest";
 import { describeDevnet } from "./suite.js";
 
 import { createAuction, type TermsInput } from "../gilt/auction.js";
-import { attestationUnit, attestorPass, type AttestorState, checkSettingsAttestor, midnightIndexer } from "../gilt/attestor.js";
+import { attestationUnit, attestorPass, type AttestorState, checkSettingsAttestor, midnightIndexer, mintedFromChain } from "../gilt/attestor.js";
 import { type GiltParams, protocolSettingsToData } from "../gilt/datum.js";
 import { blake2b256 } from "../gilt/hash.js";
 import { fee } from "../gilt/math.js";
@@ -61,7 +61,7 @@ function mockedMidnight(credentials: string[]) {
       { status: 200 },
     )) as unknown as typeof fetch;
   return {
-    indexer: midnightIndexer("http://midnight.mock/api/v4/graphql", fetchImpl),
+    indexer: midnightIndexer("https://midnight.mock/api/v4/graphql", fetchImpl),
     decode: () => credentials.map((hash) => ({ hash, kind: "key" as const })),
   };
 }
@@ -155,6 +155,10 @@ describeDevnet("e2e 11: attested borrower (Midnight add-on)", { timeout: SCENARI
     const unit = attestationUnit({ kind: "key", hash: attestor.keyHash }, own);
     const tokenUtxos = await utxosAt(borrower.enterpriseAddress);
     expect(quantity(tokenUtxos, unit)).toBe(1n);
+    // A restarted attestor seeds its state from the chain (assets under its policy).
+    const seeded = await mintedFromChain(dv.env, attestor);
+    console.log(`[attestor] minted per chain: ${[...seeded].join(",") || "(none: provider lists no policy assets)"}`);
+    expect([...seeded]).toEqual([borrower.keyHash]);
     // Idempotent: the same event again mints nothing.
     expect((await attestorPass({ contractAddress: CONTRACT, ...midnight, env: dv.env, attestor, submit }, state)).minted).toEqual([]);
 
