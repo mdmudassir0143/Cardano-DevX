@@ -34,7 +34,17 @@ const root = (rel: string) => fileURLToPath(new URL(`../../${rel}`, import.meta.
 const SECRETS = fileURLToPath(new URL("../.gilt-bids.json.demo", import.meta.url));
 const DEMO_FILE = root("deploy/preprod-demo.json");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const errText = (e: unknown) => {
+  if (e instanceof Error) return e.message;
+  if (typeof e === "object" && e !== null) {
+    try {
+      return JSON.stringify(e);
+    } catch {
+      /* fall through */
+    }
+  }
+  return String(e);
+};
 const ada = (n: number) => BigInt(n) * 1_000_000n;
 const log = (s: string) => console.log(`${new Date().toISOString().slice(11, 19)} ${s}`);
 
@@ -108,10 +118,12 @@ async function send(what: string, build: () => Promise<BuiltResult>, ...signers:
       const hash = await provider.submitTx(tx);
       await waitForTx(provider, hash, signers[0].address, 300_000);
       log(`${what}: ${hash}`);
+      // The indexer's address view can trail the tx view by a few seconds: let it settle.
+      await sleep(8_000);
       return { hash, r };
     } catch (err) {
       const m = errText(err);
-      if (attempt < 4 && /BadInputsUTxO|ValueNotConserved|UnknownTransactionInput|already been spent|not confirmed/i.test(m)) {
+      if (attempt < 4 && /BadInputsUTxO|ValueNotConserved|UnknownTransactionInput|already been spent|All inputs are spent|not confirmed/i.test(m)) {
         log(`${what}: retrying after: ${m.slice(0, 160)}`);
         await sleep(15_000);
         continue;
