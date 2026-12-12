@@ -1,0 +1,23 @@
+{
+  "name": "gilt-midnight",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Gilt optional add-on: borrower eligibility proof on Midnight (Compact) and its state decoder",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "compile": "compact compile contracts/eligibility.compact contracts/managed/eligibility",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@midnight-ntwrk/compact-runtime": "0.22.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.0.0",
+    "vitest": "^2.0.0"
+  }
+}

@@ -13,6 +13,8 @@ node_modules/
 # The off-chain secrets file (MNEMONIC). The root .env is the shared
 # connection seam and is committed.
 off-chain/.env
+# Sealed-bid salts kept by the CLI until the reveal.
+off-chain/.gilt-bids.json*
 
 # IDE
 .idea/
@@ -23,3 +25,23 @@ off-chain/.env
 # OS
 .DS_Store
 Thumbs.db
+
+# Generated blueprint (rebuilt by `just build`)
+blueprint/plutus.json
+on-chain/plutus.json
+
+# Local devnet deployments (preprod is committed)
+deploy/devnet.json
+# Progress of an interrupted deploy (any network).
+deploy/*.partial.json
+
+# Yaci DevKit run artifacts (ephemeral devnet log, CLI history and logs
+# written to the working directory)
+devnet/.yaci-devnet.log
+**/logs/yaci-cli.log
+**/yaci-cli.history
+
+# Frontend build output and local config
+frontend/dist
+frontend/.env
+frontend/public/deployment.json

@@ -1,0 +1,22 @@
+# Midnight component (Compact) — optional borrower eligibility add-on
+# Part of gilt
+#
+# Needs the Compact CLI (toolchain 0.37.0) on PATH or in ~/.compact-cli; see
+# README.md. Without it, build and test print a skip notice and succeed, so a
+# checkout without Midnight tooling stays green.
+
+compact := `command -v compact 2>/dev/null || { [ -x "$HOME/.compact-cli/compact" ] && echo "$HOME/.compact-cli/compact"; } || true`
+
+_install:
+    @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
+
+# Compile contracts/eligibility.compact (circuits, proving/verifying keys, JS bindings).
+build:
+    @if [ -z "{{compact}}" ]; then echo "• compact CLI not found — skipping the Midnight build (see midnight/README.md)."; else "{{compact}}" compile contracts/eligibility.compact contracts/managed/eligibility; fi
+
+# Run the compiled circuits locally (no Midnight network needed).
+test:
+    @if [ -z "{{compact}}" ]; then echo "• compact CLI not found — skipping the Midnight tests (see midnight/README.md)."; else just _install build && npm run --silent typecheck && npm run --silent test; fi
+
+clean:
+    @rm -rf node_modules contracts/managed

@@ -1,0 +1,28 @@
+# Frontend (Vite + React + Tailwind v4) — Gilt sealed-bid treasury loans
+# Part of gilt
+#
+# Consumes gilt-off-chain through `file:../off-chain` (its built dist/), so
+# build the off-chain component first (`just build-off-chain` at the root).
+# Without a deployment the app runs in fixture mode with an "Example data" badge.
+
+# Install dependencies only when needed (node_modules missing or package.json newer).
+_install:
+    @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
+
+# Copy the committed preprod deployment into public/ when there is one.
+_deployment:
+    @if [ -f ../deploy/preprod.json ]; then cp ../deploy/preprod.json public/deployment.json; echo "deployment.json: copied deploy/preprod.json"; else echo "deployment.json: none (fixture mode)"; fi
+
+# Typecheck and bundle into dist/.
+build: _install _deployment
+    @npm run --silent build
+
+test: _install
+    @npm run --silent test
+
+# Vite dev server on localhost (reads .env; see .env.example).
+dev: _install _deployment
+    npm run dev
+
+clean:
+    @rm -rf node_modules dist public/deployment.json

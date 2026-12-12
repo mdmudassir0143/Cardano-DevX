@@ -33,19 +33,49 @@ test-integration:
     @echo '{{BOLD + CYAN}}▶ devnet · integration test · Yaci DevKit{{NORMAL}}'
     @just -f devnet/Justfile test
 
+# --- Midnight (Compact) — optional eligibility add-on; skips without the compact CLI ---
+build-midnight:
+    @echo '{{BOLD + CYAN}}▶ midnight · building · Compact{{NORMAL}}'
+    @just -f midnight/Justfile build
+
+test-midnight:
+    @echo '{{BOLD + CYAN}}▶ midnight · testing · Compact{{NORMAL}}'
+    @just -f midnight/Justfile test
+
+# --- Frontend (Vite + React) ---
+build-frontend:
+    @echo '{{BOLD + CYAN}}▶ frontend · building · Vite{{NORMAL}}'
+    @just -f frontend/Justfile build
+
+test-frontend:
+    @echo '{{BOLD + CYAN}}▶ frontend · testing · Vitest{{NORMAL}}'
+    @just -f frontend/Justfile test
+
+# --- Gilt apps ---
+# Start the Vite frontend dev server (fixture mode without a deployment; a
+# preprod provider key goes in frontend/.env).
+frontend:
+    just -f frontend/Justfile dev
+
+# Run the keeper crank (close, fund, refund, settle unrevealed, default).
+crank:
+    just -f off-chain/Justfile crank
+
 # --- Aggregate tasks ---
-build: build-on-chain build-off-chain
+build: build-on-chain build-off-chain build-midnight build-frontend
     @echo '{{BOLD + GREEN}}✓ Build complete{{NORMAL}}'
 
 # Build the blueprint first (consumers read ../blueprint/plutus.json), then run
 # each component's tests in role order. A fullstack `protocol` component is the
 # blueprint producer, so it builds and tests first.
-test: build-on-chain test-on-chain test-off-chain test-integration
+test: build-on-chain test-on-chain test-off-chain test-frontend test-midnight test-integration
     @echo '{{BOLD + BLACK + BG_GREEN}}  ✓  All tests passed  {{NORMAL}}'
 
 clean:
     just -f on-chain/Justfile clean
     just -f off-chain/Justfile clean
     just -f devnet/Justfile clean
+    just -f midnight/Justfile clean
+    just -f frontend/Justfile clean
     rm -f blueprint/plutus.json
     @echo '{{BOLD + GREEN}}✓ Clean complete{{NORMAL}}'

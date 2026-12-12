@@ -1,7 +1,7 @@
 {
   "name": "gilt-off-chain",
   "version": "0.0.0",
-  "description": "Off-chain GiftCard + contracts-library Settings bindings for gilt — importable as a library",
+  "description": "Off-chain Gilt bindings (MeshJS + contracts-library) \u2014 importable as a library",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
@@ -11,9 +11,21 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "import": "./dist/browser.js"
+    },
     "./node": {
       "types": "./dist/node.d.ts",
       "import": "./dist/node.js"
+    },
+    "./deploy": {
+      "types": "./dist/gilt/deploy.d.ts",
+      "import": "./dist/gilt/deploy.js"
+    },
+    "./math": {
+      "types": "./dist/gilt/pure-math.d.ts",
+      "import": "./dist/gilt/pure-math.js"
     }
   },
   "files": [
@@ -36,6 +48,7 @@
   "dependencies": {
     "@contracts-library/meshjs": "0.2.0",
     "@meshsdk/core": "2.0.1",
+    "@meshsdk/core-cst": "2.0.1",
     "dotenv": "^16.4.0"
   },
   "devDependencies": {

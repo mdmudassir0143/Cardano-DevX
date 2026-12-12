@@ -1,0 +1,101 @@
+// Gilt borrower eligibility on Midnight (optional add-on).
+//
+// A KYB operator audits a treasury off-chain (identity, reserves and the
+// Cardano credential it borrows with) and adds one leaf per approved member to
+// a Merkle tree. The leaf commits to the member's public key, its audited
+// reserve and that Cardano credential, never to its name. A member then
+// proves, in zero knowledge, that it owns some leaf of the tree whose reserve
+// is at least the public threshold; the credential it attests must be the one
+// in its leaf, so eligibility cannot be handed to another credential. The proof
+// reveals neither which leaf nor the reserve. A nullifier allows one
+// attestation per member.
+//
+// The Gilt attestor (a disclosed key named in the Cardano Settings) watches the
+// `eligible` map through the Midnight indexer and mints one token per new
+// credential on Cardano. See ../README.md for the trust model.
+
+pragma language_version 0.29;
+
+import CompactStandardLibrary;
+
+/// Leaf preimage: the member's public key, its audited reserve (lovelace) and
+/// the Cardano credential the operator approved for it.
+struct Leaf {
+  domain: Bytes<32>;
+  memberPk: Bytes<32>;
+  reserve: Uint<64>;
+  credential: Bytes<28>;
+  isScript: Boolean;
+}
+
+/// The operator's public key (hash of its secret). Only it adds members.
+export sealed ledger operatorPk: Bytes<32>;
+
+/// Minimum audited reserve (lovelace) a member must prove.
+export sealed ledger reserveThreshold: Uint<64>;
+
+/// KYB-approved members. Historic, so a proof made against an older root still
+/// verifies after the operator adds more members.
+export ledger members: HistoricMerkleTree<16, Bytes<32>>;
+
+/// One nullifier per member that has attested.
+export ledger nullifiers: Set<Bytes<32>>;
+
+/// Cardano credential hash (28 bytes) -> is it a script credential.
+export ledger eligible: Map<Bytes<28>, Boolean>;
+
+/// Number of successful attestations.
+export ledger attestations: Counter;
+
+/// The caller's secret key (operator for `addMember`, member for `attest`).
+witness secretKey(): Bytes<32>;
+
+/// The member's audited reserve, as the operator recorded it in the leaf.
+witness memberReserve(): Uint<64>;
+
+/// The Merkle path of `leaf` in `members`.
+witness memberPath(leaf: Bytes<32>): MerkleTreePath<16, Bytes<32>>;
+
+constructor(operator: Bytes<32>, threshold: Uint<64>) {
+  operatorPk = disclose(operator);
+  reserveThreshold = disclose(threshold);
+}
+
+/// Public key of a secret key, separated by purpose.
+export pure circuit publicKey(sk: Bytes<32>): Bytes<32> {
+  return persistentHash<Vector<2, Bytes<32>>>([pad(32, "gilt:kyb:pk"), sk]);
+}
+
+/// The leaf the operator inserts for a member key, an audited reserve and the
+/// approved Cardano credential (payment key hash or script hash).
+export pure circuit leafOf(memberPk: Bytes<32>, reserve: Uint<64>, credential: Bytes<28>, isScript: Boolean): Bytes<32> {
+  return persistentHash<Leaf>(Leaf { domain: pad(32, "gilt:kyb:leaf"), memberPk: memberPk, reserve: reserve, credential: credential, isScript: isScript });
+}
+
+circuit nullifier(sk: Bytes<32>): Bytes<32> {
+  return persistentHash<Vector<2, Bytes<32>>>([pad(32, "gilt:kyb:nullifier"), sk]);
+}
+
+/// Operator only: add an approved member's leaf.
+export circuit addMember(leaf: Bytes<32>): [] {
+  assert(publicKey(secretKey()) == operatorPk, "only the operator adds members");
+  members.insert(disclose(leaf));
+}
+
+/// Member: prove membership with reserve >= threshold and mark the
+/// `credential` of its own leaf (a Cardano payment key hash or script hash)
+/// eligible. Any other credential yields a leaf that is not in the tree.
+export circuit attest(credential: Bytes<28>, isScript: Boolean): [] {
+  const sk = secretKey();
+  const reserve = memberReserve();
+  const leaf = leafOf(publicKey(sk), reserve, credential, isScript);
+  const path = memberPath(leaf);
+  assert(path.leaf == leaf, "path is not for this member");
+  assert(members.checkRoot(disclose(merkleTreePathRoot<16, Bytes<32>>(path))), "not a KYB member");
+  assert(reserve >= reserveThreshold, "reserve below threshold");
+  const nul = disclose(nullifier(sk));
+  assert(!nullifiers.member(nul), "this member already attested");
+  nullifiers.insert(nul);
+  eligible.insert(disclose(credential), disclose(isScript));
+  attestations.increment(1);
+}

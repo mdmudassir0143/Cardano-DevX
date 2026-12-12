@@ -1,0 +1,114 @@
+{
+  "displayName": "Gilt demo treasury",
+  "steps": [
+    {
+      "step": "mint-collateral",
+      "txHash": "de990916f9570fa5222fc1841913705860e1b0f5a8f7209de25c6d40b3c7d2e5"
+    },
+    {
+      "step": "create",
+      "txHash": "106b3fd3de038ff4326fde453f77c199457dd710a3974a832c0318fd97fbe1f5"
+    },
+    {
+      "step": "commit-lender1",
+      "txHash": "cfae2a9a654a9b9ab6e4714eab0d38e8e0aaaf3ce22de079a48b6e5a40746da1"
+    },
+    {
+      "step": "commit-lender2",
+      "txHash": "94babb28a719a1828cb128c92c5f677988601650568a1e23224175712cee6ff7"
+    },
+    {
+      "step": "commit-lender3",
+      "txHash": "4f5de119a13a0e287a328b83a2cde804380b39a25b845002f30e9afbcbff8154"
+    },
+    {
+      "step": "reveal-lender1",
+      "txHash": "1c223fbe7929cebc79028bef177869911cc441ea9d91ce041641be6e3987ea2b"
+    },
+    {
+      "step": "reveal-lender2",
+      "txHash": "f6ff9265e086d49eb5232bc0821e58a74c855e4e908b7840b3e2eddf5d0a7e0a"
+    },
+    {
+      "step": "reveal-lender3",
+      "txHash": "cb7b646ea45dfcc38c9588ccc5c54274516b9b413695bffbf018364f2f13e784"
+    },
+    {
+      "step": "close",
+      "txHash": "5d0de7692335412c79b7dbc327a064566769e35956485e0929b23b0aa06482ed"
+    },
+    {
+      "step": "refund",
+      "txHash": "b85b740b1e9ba44cacfc4ac665b954d16237d462abdbe71830859fc3da258f3d"
+    },
+    {
+      "step": "refund",
+      "txHash": "373c82ac52fe18631b1b9e0335630248479aecdb48c4fd18db9a700ac5cf6604"
+    },
+    {
+      "step": "fund",
+      "txHash": "b6973525979589b700d8f023326756b991acf1f2f32259ec112d1b5d42c0ea80"
+    },
+    {
+      "step": "fund",
+      "txHash": "9682f033c1aa1a91fd8daa7081a4271704b0cbaff6b0cdca54d5b7b5e7c61bd2"
+    }
+  ],
+  "bids": [
+    {
+      "lender": "lender1",
+      "rateBps": 500,
+      "outRef": "cfae2a9a654a9b9ab6e4714eab0d38e8e0aaaf3ce22de079a48b6e5a40746da1#0"
+    },
+    {
+      "lender": "lender1",
+      "rateBps": 600,
+      "outRef": "cfae2a9a654a9b9ab6e4714eab0d38e8e0aaaf3ce22de079a48b6e5a40746da1#1"
+    },
+    {
+      "lender": "lender1",
+      "rateBps": 700,
+      "outRef": "cfae2a9a654a9b9ab6e4714eab0d38e8e0aaaf3ce22de079a48b6e5a40746da1#2"
+    },
+    {
+      "lender": "lender2",
+      "rateBps": 800,
+      "outRef": "94babb28a719a1828cb128c92c5f677988601650568a1e23224175712cee6ff7#0"
+    },
+    {
+      "lender": "lender2",
+      "rateBps": 800,
+      "outRef": "94babb28a719a1828cb128c92c5f677988601650568a1e23224175712cee6ff7#1"
+    },
+    {
+      "lender": "lender3",
+      "rateBps": 1500,
+      "outRef": "4f5de119a13a0e287a328b83a2cde804380b39a25b845002f30e9afbcbff8154#0"
+    }
+  ],
+  "loanId": "c5fe263d5610eb382c655cda05f411f4d555827d569b68a1f679a082",
+  "terms": {
+    "lotLovelace": "50000000",
+    "targetLots": 4,
+    "minFillLots": 2,
+    "maxRateBps": 2000,
+    "intervalMs": 180000,
+    "periods": 2
+  },
+  "clearing": {
+    "kind": "clear",
+    "rateBps": 800,
+    "accepted": 4,
+    "takeAtRate": 1
+  },
+  "funded": [
+    "1c223fbe7929cebc79028bef177869911cc441ea9d91ce041641be6e3987ea2b#1",
+    "1c223fbe7929cebc79028bef177869911cc441ea9d91ce041641be6e3987ea2b#2",
+    "1c223fbe7929cebc79028bef177869911cc441ea9d91ce041641be6e3987ea2b#3",
+    "f6ff9265e086d49eb5232bc0821e58a74c855e4e908b7840b3e2eddf5d0a7e0a#1"
+  ],
+  "refunded": [
+    "f6ff9265e086d49eb5232bc0821e58a74c855e4e908b7840b3e2eddf5d0a7e0a#2",
+    "cb7b646ea45dfcc38c9588ccc5c54274516b9b413695bffbf018364f2f13e784#1"
+  ]
+}
