@@ -135,16 +135,16 @@ export function classifyRedeemer(d: GiltDeployment, r: TxRedeemer): LoanEventKin
 
 /**
  * The events of one transaction: each distinct kind its redeemers classify
- * as, in redeemer order, with `count` = how many redeemers gave that kind.
- * A transaction none of whose redeemers classify yields nothing.
+ * as, in redeemer order. A transaction none of whose redeemers classify
+ * yields nothing.
  */
 export function classifyTx(d: GiltDeployment, txHash: string, time: number, redeemers: TxRedeemer[]): LoanEvent[] {
-  const counts = new Map<LoanEventKind, number>();
+  const kinds = new Set<LoanEventKind>();
   for (const r of redeemers) {
     const k = classifyRedeemer(d, r);
-    if (k) counts.set(k, (counts.get(k) ?? 0) + 1);
+    if (k) kinds.add(k);
   }
-  return [...counts].map(([kind, n]) => ({ kind, txHash, time, detail: { count: String(n) } }));
+  return [...kinds].map((kind) => ({ kind, txHash, time }));
 }
 
 export function createQuery(d: GiltDeployment, env: QueryEnv): GiltQuery {
@@ -185,10 +185,21 @@ export function createQuery(d: GiltDeployment, env: QueryEnv): GiltQuery {
     return out;
   };
 
+  // Display names are cosmetic: a failing history lookup (rate limit, outage)
+  // yields no display for that auction and never fails a list. Cached per loan
+  // id (the creating transaction never changes); failures are not cached.
+  const displays = new Map<string, AuctionDisplay | undefined>();
   const displayOf = async (loanId: string): Promise<AuctionDisplay | undefined> => {
     if (!env.history) return undefined;
-    const [first] = await env.history.assetTxs(h.auction + auctionName(loanId));
-    return first ? parseDisplay(await env.history.message(first.txHash)) : undefined;
+    if (displays.has(loanId)) return displays.get(loanId);
+    try {
+      const [first] = await env.history.assetTxs(h.auction + auctionName(loanId));
+      const display = first ? parseDisplay(await env.history.message(first.txHash)) : undefined;
+      displays.set(loanId, display);
+      return display;
+    } catch {
+      return undefined;
+    }
   };
 
   const requireHistory = (): TxHistorySource => {

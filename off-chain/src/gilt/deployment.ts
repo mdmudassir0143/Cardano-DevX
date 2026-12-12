@@ -57,6 +57,19 @@ export interface DeploymentFile {
   hashes: GiltScripts["hashes"];
 }
 
+const HASH_KEYS = [
+  "auction",
+  "bid",
+  "issuance",
+  "cipPolicy",
+  "transfer",
+  "thirdParty",
+  "couponPolicy",
+  "vault",
+  "collateral",
+  "manifestPolicy",
+] as const satisfies readonly (keyof GiltScripts["hashes"])[];
+
 export function deploymentToJson(d: GiltDeployment): DeploymentFile {
   return {
     version: 1,
@@ -86,9 +99,29 @@ export function parseDeployment(json: unknown, source = "deployment"): GiltDeplo
   const file = json as DeploymentFile;
   if (file.version !== 1) throw new Error(`${source}: unsupported deployment file version ${String(file.version)}`);
   if (file.network !== "devnet" && file.network !== "preprod") throw new Error(`${source}: unknown network ${String(file.network)}`);
-  if (!file.core?.config || !file.manifestSeed || !file.issuer || !file.settings || !file.hashes) {
-    throw new Error(`${source}: missing core, manifestSeed, issuer, settings or hashes`);
-  }
+  const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+  const isStr = (v: unknown): v is string => typeof v === "string" && v.length > 0;
+  const need = (ok: boolean, what: string) => {
+    if (!ok) throw new Error(`${source}: missing/invalid ${what}`);
+  };
+  const isUtxo = (v: unknown) => isObj(v) && isObj(v.input) && isStr(v.input.txHash) && typeof v.input.outputIndex === "number" && isObj(v.output);
+  const isOutRef = (v: unknown) => isObj(v) && isStr(v.txHash) && typeof v.outputIndex === "number";
+  const f = json as Record<string, unknown>;
+  need(isObj(f.core) && isObj(f.core.config), "core.config");
+  const fcore = f.core as { config: CoreConfig; refs: unknown };
+  need(isObj(fcore.refs) && Object.values(fcore.refs).every(isUtxo) && Object.keys(fcore.refs).length > 0, "core.refs");
+  need(isOutRef(f.manifestSeed), "manifestSeed");
+  need(isObj(f.issuer) && (f.issuer.kind === "key" || f.issuer.kind === "script") && isStr(f.issuer.hash), "issuer");
+  need(isObj(f.settings) && isStr(f.settings.settingsTokenName), "settings.settingsTokenName");
+  need(isStr(f.settingsPolicy), "settingsPolicy");
+  need(isUtxo(f.manifestRef), "manifestRef");
+  need(isUtxo(f.settingsRef), "settingsRef");
+  need(f.registered === true, "registered");
+  const ad = f.adapters;
+  need(isObj(ad) && (["walletPolicy", "proposalPolicy", "treasuryWalletPolicy"] as const).every((k) => ad[k] === null || isStr(ad[k])), "adapters");
+  need(isObj(f.hashes), "hashes");
+  const savedHashes = f.hashes as Record<string, unknown>;
+  for (const k of HASH_KEYS) need(isStr(savedHashes[k]), `hashes.${k}`);
   const core: CoreDeployment = {
     config: file.core.config,
     core: applyCoreScripts(file.core.config),
@@ -99,8 +132,9 @@ export function parseDeployment(json: unknown, source = "deployment"): GiltDeplo
     policy: file.settingsPolicy,
     name: file.settings.settingsTokenName,
   });
-  for (const [k, v] of Object.entries(file.hashes)) {
-    const now = scripts.hashes[k as keyof GiltScripts["hashes"]];
+  for (const k of HASH_KEYS) {
+    const v = file.hashes[k];
+    const now = scripts.hashes[k];
     if (now !== v) {
       throw new Error(`${source}: ${k} hash ${v} does not match the bundled blueprint (${now}); redeploy`);
     }

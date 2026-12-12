@@ -15,7 +15,7 @@ import { record } from "../test-support/history.js";
 import { closeAuction, commitBids, createAuction, type OneShot, revealBids, type TermsInput } from "./auction.js";
 import { auctionActionToData, bidDatumToData, parseAuctionAction } from "./datum.js";
 import type { GiltDeployment } from "./deploy.js";
-import { claimCoupon, fundWinner } from "./loan.js";
+import { certAddress, claimCoupon, fundWinner } from "./loan.js";
 import { coupon as couponOf } from "./math.js";
 import { blockfrostHistory, createQuery, type GiltQuery, koiosHistory, MemoryHistory } from "./query.js";
 import { ALL_REF_SCRIPTS, type ChainEnv, publishRefScripts, type Wallet } from "./tx.js";
@@ -140,6 +140,32 @@ describe("chain queries (in-memory chain and history)", () => {
     expect(list[0].display).toEqual({ name: "Ministry of Bridges" });
   });
 
+  it("listAuctions_survives_failing_history_lookups_and_caches_displays", async () => {
+    const c = await createAuction(w.d, w.borrower, { ...terms(), display: { name: "Ministry of Bridges" } }, { kind: "key" }, w.env);
+    w.apply(c.built);
+    let fail = true;
+    let calls = 0;
+    const flaky = {
+      assetTxs: (u: string) => {
+        calls++;
+        if (fail) return Promise.reject(new Error("429 rate limited"));
+        return w.history.assetTxs(u);
+      },
+      redeemers: (t: string) => w.history.redeemers(t),
+      message: (t: string) => w.history.message(t),
+      tipTime: () => w.history.tipTime(),
+    };
+    const q = createQuery(w.d, { fetcher: w.chain as unknown as IFetcher, network: "devnet", history: flaky });
+    const down = await q.listAuctions();
+    expect(down).toHaveLength(1);
+    expect(down[0].display).toBeUndefined();
+    fail = false;
+    expect((await q.listAuctions())[0].display).toEqual({ name: "Ministry of Bridges" });
+    const before = calls;
+    expect((await q.listAuctions())[0].display).toEqual({ name: "Ministry of Bridges" });
+    expect(calls).toBe(before); // cached per loan id
+  });
+
   it("readLoan_and_bidsOf_read_the_loan_state", async () => {
     const { loanId } = await revealed(w);
     const before = await w.q.readLoan(loanId);
@@ -194,6 +220,10 @@ describe("chain queries (in-memory chain and history)", () => {
     expect(certs[0].datum.loanId).toBe(loanId);
     expect(certs[0].datum.start).toBe(LOAN_START);
     expect(await w.q.certsByHolder({ kind: "key", hash: w.l3.keyHash })).toEqual([]);
+    // A stray UTxO at l1's certificate address with a copy of the datum but no certificate token: not a certificate.
+    const realCert = w.chain.at(certAddress(w.d, l1, 0))[0];
+    w.chain.mint(certAddress(w.d, l1, 0), { lovelace: 3_000_000n }, realCert.output.plutusData);
+    expect(await w.q.certsByHolder(l1)).toHaveLength(1);
 
     // Claim the first coupon: the certificate moves to step 1 and l1 holds one coupon.
     w.clock.now = LOAN_START + DAY;

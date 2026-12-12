@@ -17,6 +17,7 @@ import {
   saveDeployment,
   settingsParamsFor,
 } from "./deploy.js";
+import { deploymentToJson, parseDeployment } from "./deployment.js";
 import { applyGiltScripts } from "./scripts.js";
 import { fakeCore } from "../test-support/core.js";
 
@@ -85,6 +86,55 @@ describe("saveDeployment / loadDeployment", () => {
     saveDeployment(d, path);
     expect(() => loadDeployment(path)).toThrow(/auction/);
   });
+});
+
+describe("parseDeployment validation", () => {
+  const core = { ...fakeCore(), refs: { protocolParams: utxo(1), cborHex: utxo(2), originNode: utxo(3) } };
+  const issuer = { kind: "key" as const, hash: "0c".repeat(28) };
+  const settings = settingsParamsFor({ txHash: "5e".repeat(32), outputIndex: 0 }, issuer.hash, 0);
+  const scripts = applyGiltScripts(core, { txHash: "aa".repeat(32), outputIndex: 0 }, issuer, { policy: "5e".repeat(28), name: settings.settingsTokenName });
+  const good = () =>
+    JSON.parse(
+      JSON.stringify(
+        deploymentToJson({
+          network: "devnet",
+          core,
+          scripts,
+          manifestRef: utxo(4),
+          settingsRef: utxo(5),
+          registered: true,
+          manifestSeed: { txHash: "aa".repeat(32), outputIndex: 0 },
+          issuer,
+          settings,
+          settingsPolicy: "5e".repeat(28),
+          adapters: { walletPolicy: null, proposalPolicy: null, treasuryWalletPolicy: null },
+        }),
+      ),
+    ) as Record<string, any>;
+
+  it("accepts a well-formed file", () => {
+    expect(parseDeployment(good(), "t.json").scripts.hashes).toEqual(scripts.hashes);
+  });
+
+  const cases: [string, (f: Record<string, any>) => void, RegExp][] = [
+    ["settingsPolicy", (f) => delete f.settingsPolicy, /t\.json: missing\/invalid settingsPolicy/],
+    ["settings", (f) => (f.settings = {}), /missing\/invalid settings\.settingsTokenName/],
+    ["manifestRef", (f) => delete f.manifestRef, /missing\/invalid manifestRef/],
+    ["settingsRef", (f) => (f.settingsRef = "x"), /missing\/invalid settingsRef/],
+    ["adapters", (f) => delete f.adapters, /missing\/invalid adapters/],
+    ["core.refs", (f) => delete f.core.refs, /missing\/invalid core\.refs/],
+    ["registered", (f) => (f.registered = false), /missing\/invalid registered/],
+    ["hashes", (f) => delete f.hashes, /missing\/invalid hashes/],
+    ["a hash key", (f) => delete f.hashes.vault, /missing\/invalid hashes\.vault/],
+    ["a non-string hash", (f) => (f.hashes.bid = 5), /missing\/invalid hashes\.bid/],
+  ];
+  for (const [name, mutate, re] of cases) {
+    it(`rejects a file missing/invalid ${name} with a clear error`, () => {
+      const f = good();
+      mutate(f);
+      expect(() => parseDeployment(f, "t.json")).toThrow(re);
+    });
+  }
 });
 
 describe("assertRegistration", () => {
