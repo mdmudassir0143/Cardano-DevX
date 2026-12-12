@@ -16,6 +16,9 @@ export type ProviderChoice = { kind: "blockfrost"; projectId: string } | { kind:
 
 export const DEFAULT_KOIOS_URL = "https://preprod.koios.rest/api/v1";
 
+/** Browsers cannot call Koios directly (no CORS headers), so the dev and preview servers proxy it at /koios. */
+const proxiedKoios = () => (typeof location !== "undefined" && /^https?:/.test(location.origin) ? `${location.origin}/koios` : DEFAULT_KOIOS_URL);
+
 type Raw = Record<string, string | boolean | undefined>;
 
 const text = (v: unknown): string | undefined => (typeof v === "string" && v.trim() !== "" ? v.trim() : undefined);
@@ -26,7 +29,7 @@ export function readEnv(raw: Raw = import.meta.env as Raw): AppEnv {
   return {
     network: "preprod",
     ...(projectId ? { blockfrostProjectId: projectId } : {}),
-    koiosUrl: text(raw.VITE_KOIOS_URL) ?? DEFAULT_KOIOS_URL,
+    koiosUrl: text(raw.VITE_KOIOS_URL) ?? proxiedKoios(),
     ...(deploymentUrl ? { deploymentUrl } : {}),
   };
 }

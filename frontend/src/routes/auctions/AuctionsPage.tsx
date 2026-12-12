@@ -151,7 +151,9 @@ export default function AuctionsPage() {
         </div>
         <StaleNotice {...(res.error ? { error: res.error } : {})} staleSeconds={res.staleSeconds} hasData={res.data !== undefined} />
         <div role="tabpanel" id={panelId} aria-labelledby={tabButtonId(panelId, filter)} tabIndex={-1} className="mt-4 min-h-48">
-          {res.data === undefined && !res.error ? (
+          {res.data === undefined && res.error ? (
+            <p className="border-t border-guilloche py-10">The auction list could not be loaded. Nothing here means the provider failed, not that there are no auctions.</p>
+          ) : res.data === undefined ? (
             <>
               <p role="status" className="sr-only">
                 Loading auctions.

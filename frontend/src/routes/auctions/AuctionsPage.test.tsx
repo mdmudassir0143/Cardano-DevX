@@ -62,4 +62,11 @@ describe("auctions page", () => {
     await waitFor(() => expect(screen.getByText("No auctions yet.")).toBeInTheDocument());
     expect(screen.getByRole("link", { name: "Borrow" })).toHaveAttribute("href", "/borrow");
   });
+
+  it("shows the failure, not an empty state, when the provider fails", async () => {
+    mount({ ...fixtureQuery(fixtures.cleared), listAuctions: async () => Promise.reject(new Error("Koios 503")) });
+    expect(await screen.findByText(/could not be loaded/)).toBeInTheDocument();
+    expect(screen.queryByText("No auctions yet.")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Gilt could not load this yet");
+  });
 });

@@ -8,7 +8,8 @@ describe("env", () => {
     const blank = readEnv({ VITE_BLOCKFROST_PROJECT_ID: "  ", VITE_KOIOS_URL: "https://k.example/api/v1" });
     expect(chooseProvider(blank)).toEqual({ kind: "koios", baseUrl: "https://k.example/api/v1" });
     const none = readEnv({});
-    expect(chooseProvider(none)).toEqual({ kind: "koios", baseUrl: "https://preprod.koios.rest/api/v1" });
+    // No override: the same-origin /koios proxy, since Koios sends no CORS headers.
+    expect(chooseProvider(none)).toEqual({ kind: "koios", baseUrl: `${location.origin}/koios` });
   });
 
   it("defaults the network to preprod and leaves the deployment unset when blank", () => {
