@@ -40,3 +40,8 @@ deploy/*.partial.json
 devnet/.yaci-devnet.log
 **/logs/yaci-cli.log
 **/yaci-cli.history
+
+# Frontend build output and local config
+frontend/dist
+frontend/.env
+frontend/public/deployment.json
