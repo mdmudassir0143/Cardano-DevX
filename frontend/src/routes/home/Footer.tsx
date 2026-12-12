@@ -3,9 +3,9 @@ import { GuillocheRule, LINK_INK } from "./Band";
 const REPO = "https://github.com/mdmudassir0143/Cardano-DevX";
 const LINKS = [
   ["GitHub", REPO],
-  ["Protocol spec", `${REPO}/tree/main/docs`],
-  ["Preprod deployment", `${REPO}/tree/main/deploy`],
-  ["Cardano DevX Hackathon", "https://cardano.org"],
+  ["Protocol spec", `${REPO}/blob/main/spec/gilt.md`],
+  ["Preprod deployment", `${REPO}/blob/main/deploy/preprod.json`],
+  ["Cardano DevX Hackathon", "https://alwaystrue.io/hackathon"],
 ];
 
 export function Footer() {
