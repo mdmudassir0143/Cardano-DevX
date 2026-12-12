@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { LoanEvent, LoanEventKind } from "gilt-off-chain/browser";
 import { explorerTxUrl } from "../../lib/env";
 import { shortHash } from "../../lib/format";
@@ -24,7 +25,9 @@ const LABEL: Record<LoanEventKind, string> = {
 const stamp = (ms: number) => `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 
 export function Activity({ events }: { events: LoanEvent[] | undefined }) {
-  const list = [...(events ?? [])].sort((a, b) => b.time - a.time);
+  const [all, setAll] = useState(false);
+  const sorted = [...(events ?? [])].sort((a, b) => b.time - a.time);
+  const list = all ? sorted : sorted.slice(0, 6);
   return (
     <section aria-labelledby="activity-title" className="paper-surface on-paper print-edge rounded-paper p-5">
       <h2 id="activity-title" className="text-h3">
@@ -48,6 +51,11 @@ export function Activity({ events }: { events: LoanEvent[] | undefined }) {
             </li>
           ))}
         </ul>
+      )}
+      {sorted.length > 6 && (
+        <button type="button" onClick={() => setAll(!all)} className="mt-3 rounded-control text-caption underline underline-offset-2">
+          {all ? "Show the latest 6" : `Show all ${sorted.length} events`}
+        </button>
       )}
     </section>
   );

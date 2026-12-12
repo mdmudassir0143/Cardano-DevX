@@ -84,14 +84,15 @@ export default function AuctionPage() {
     <div className="flex flex-col gap-6">
       <PhaseHeader name={name} loanId={loanId} stage={stage} deadline={nextDeadline(datum, stage)} now={now} />
       <StaleNotice {...(stale?.error ? { error: stale.error } : {})} staleSeconds={stale?.staleSeconds ?? 0} hasData />
-      <div className="grid gap-6 xl:grid-cols-[19rem_minmax(0,1fr)_21rem]">
-        <div className="order-2 flex flex-col gap-6 xl:order-1">
+      <div className="grid gap-8 xl:grid-cols-[17rem_minmax(0,1fr)_19rem]">
+        <div className="order-2 xl:order-1">
           <Prospectus datum={datum} {...(funded !== undefined ? { funded } : {})} />
         </div>
-        <div className="order-1 flex min-w-0 flex-col gap-6 xl:order-2">
+        <div className="order-1 flex min-w-0 flex-col gap-8 xl:order-2">
           <OrderBook datum={datum} stage={stage} bids={allBids} />
-        </div>
-        <div className="order-3 flex flex-col gap-6">
+          <Activity events={events.data} />
+            </div>
+        <div className="order-3 flex flex-col gap-8">
           <BidPanel datum={datum} stage={stage} bids={allBids} session={session} now={now} />
           {isBorrower && (
             <BorrowerActions
@@ -106,7 +107,6 @@ export default function AuctionPage() {
           )}
         </div>
       </div>
-      <Activity events={events.data} />
     </div>
   );
 }

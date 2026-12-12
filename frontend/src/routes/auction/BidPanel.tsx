@@ -1,8 +1,7 @@
 import { type AuctionDatum, BID_EXTRA_LOVELACE, type BidView, type OutRef, wins } from "gilt-off-chain/browser";
 import { deriveSalt } from "gilt-off-chain/browser";
-import { motion } from "motion/react";
-import { useMemo, useState } from "react";
-import { MorphingDialog } from "@/components/ui/morphing-dialog";
+import { useEffect, useMemo, useState } from "react";
+import { MorphingDialog, MorphingDialogClose, MorphingDialogContainer, MorphingDialogContent, MorphingDialogDescription, MorphingDialogTitle, MorphingDialogTrigger, useMorphingDialog } from "@/components/ui/morphing-dialog";
 import { useTx } from "../../app/TxToasts";
 import { plainReason } from "../../lib/errors";
 import { formatAda, formatRate, shortHash } from "../../lib/format";
@@ -17,9 +16,66 @@ const bidsWord = (n: number) => `${n} ${n === 1 ? "bid" : "bids"}`;
 const sameRef = (a?: OutRef, b?: OutRef) => !!a && !!b && a.txHash === b.txHash && a.outputIndex === b.outputIndex;
 const lower = (s: string) => s.toLowerCase();
 
-interface Pending {
-  bids: StoredBid[];
-  commitments: string[];
+/** Inside the dialog: derives the salts (the wallet may ask to sign) and shows exactly what will go on chain. */
+function CommitSummary({ session, loanId, rate, lots, firstNonce, lotAmount, onConfirm }: { session: Session; loanId: string; rate: number; lots: number; firstNonce: number; lotAmount: string; onConfirm: (made: StoredBid[]) => void }) {
+  const { setIsOpen } = useMorphingDialog();
+  const [made, setMade] = useState<{ bids: StoredBid[]; commitments: string[] } | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const bids: StoredBid[] = [];
+      for (let i = 0; i < lots; i++) bids.push({ loanId, rateBps: rate, salt: await deriveSalt(session.signData, loanId, firstNonce + i), nonce: firstNonce + i });
+      if (!cancelled) setMade({ bids, commitments: bids.map((b) => commitmentOf(b, session.keyHash)) });
+    })().catch((e) => !cancelled && setFailure(plainReason(e)));
+    return () => {
+      cancelled = true;
+    };
+  }, [session, loanId, rate, lots, firstNonce]);
+
+  return (
+    <div className="flex flex-col gap-3">
+      <MorphingDialogTitle className="text-h3">{`Commit ${bidsWord(lots)}`}</MorphingDialogTitle>
+      <MorphingDialogDescription disableLayoutAnimation className="flex flex-col gap-3">
+        <p className="text-body">This is what goes on chain. Each bid locks {lotAmount}: the lot plus {formatAda(BID_EXTRA_LOVELACE)} that comes back with it.</p>
+        {failure ? (
+          <p role="alert" className="text-body text-oxblood">{failure}</p>
+        ) : made ? (
+          <ul className="font-condensed flex flex-col gap-2">
+            {made.commitments.map((c, i) => (
+              <li key={c} className="text-body">
+                <span className="text-caption text-guilloche-text">Commitment {i + 1}</span>
+                <br />
+                <span className="num break-all" data-testid="commitment">
+                  {c}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p role="status" className="text-body text-guilloche-text">Asking your wallet to derive the salts.</p>
+        )}
+        <p className="rounded-paper border border-guilloche px-3 py-2 text-body font-medium">Your rate stays in this browser until you reveal it.</p>
+      </MorphingDialogDescription>
+      <div className="mt-2 flex justify-end gap-2">
+        <button type="button" onClick={() => setIsOpen(false)} className="rounded-control border border-guilloche px-3 py-2 text-body">
+          Not now
+        </button>
+        <button
+          type="button"
+          disabled={!made}
+          onClick={() => {
+            if (!made) return;
+            setIsOpen(false);
+            onConfirm(made.bids);
+          }}
+          className="rounded-control bg-ink px-3 py-2 text-body text-paper disabled:opacity-50"
+        >
+          Sign and send
+        </button>
+      </div>
+    </div>
+  );
 }
 
 export function BidPanel({ datum, stage, bids, session, now }: { datum: AuctionDatum; stage: Stage; bids: BidView[]; session: Session | null; now: number }) {
@@ -36,7 +92,6 @@ export function BidPanel({ datum, stage, bids, session, now }: { datum: AuctionD
   };
   const [rate, setRate] = useState(() => quickRates(t.tickBps, t.maxRateBps)[Math.floor(quickRates(t.tickBps, t.maxRateBps).length / 2)] ?? t.tickBps);
   const [lots, setLots] = useState(1);
-  const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -46,29 +101,10 @@ export function BidPanel({ datum, stage, bids, session, now }: { datum: AuctionD
   const blocked = !gate.allowed || !session;
 
   // ---- commit
-  const startCommit = async () => {
-    if (!session) return;
-    setProblem(null);
-    setBusy(true);
-    try {
-      const first = Math.max(mine.length, stored.reduce((m, b) => Math.max(m, b.nonce + 1), 0));
-      const made: StoredBid[] = [];
-      for (let i = 0; i < lots; i++) {
-        const nonce = first + i;
-        made.push({ loanId, rateBps: rate, salt: await deriveSalt(session.signData, loanId, nonce), nonce });
-      }
-      setPending({ bids: made, commitments: made.map((b) => commitmentOf(b, session.keyHash)) });
-    } catch (e) {
-      setProblem(plainReason(e));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const firstNonce = Math.max(mine.length, stored.reduce((m, b) => Math.max(m, b.nonce + 1), 0));
 
-  const confirmCommit = () => {
-    if (!session || !pending) return;
-    const made = pending.bids;
-    setPending(null);
+  const confirmCommit = (made: StoredBid[]) => {
+    if (!session) return;
     persist(mergeBids(stored, made)); // saved before sending, so the salts survive a closed tab
     void tx({ doing: `Committing ${bidsWord(made.length)}`, done: `${bidsWord(made.length)} committed` }, async ({ signing }) => {
       signing();
@@ -175,11 +211,11 @@ export function BidPanel({ datum, stage, bids, session, now }: { datum: AuctionD
   const lotAmount = formatAda(t.lot + BID_EXTRA_LOVELACE);
 
   return (
-    <section aria-labelledby="bid-title" className="paper-surface on-paper print-edge flex flex-col gap-4 rounded-paper p-5">
+    <section aria-labelledby="bid-title" className="flex flex-col gap-4 border-t-2 border-paper pt-4 text-paper">
       <h2 id="bid-title" className="text-h3">
         Your bid
       </h2>
-      {!gate.allowed && <p className="text-caption text-oxblood">{gate.reason}</p>}
+      {!gate.allowed && <p className="border-l-2 border-paper pl-2 text-caption">{gate.reason}</p>}
 
       {showCommit && (
         <>
@@ -189,59 +225,37 @@ export function BidPanel({ datum, stage, bids, session, now }: { datum: AuctionD
               Lots
             </span>
             <div role="group" aria-labelledby="lots-label" className="flex items-center gap-2">
-              <button type="button" aria-label="Fewer lots" disabled={lots <= 1} onClick={() => setLots(lots - 1)} className="num h-8 w-8 rounded-control border border-guilloche disabled:opacity-40">
+              <button type="button" aria-label="Fewer lots" disabled={lots <= 1} onClick={() => setLots(lots - 1)} className="num h-8 w-8 rounded-control border border-guilloche text-paper disabled:opacity-40">
                 -
               </button>
               <output className="num w-8 text-center text-lead" aria-live="polite">
                 {lots}
               </output>
-              <button type="button" aria-label="More lots" disabled={lots >= t.targetLots} onClick={() => setLots(lots + 1)} className="num h-8 w-8 rounded-control border border-guilloche disabled:opacity-40">
+              <button type="button" aria-label="More lots" disabled={lots >= t.targetLots} onClick={() => setLots(lots + 1)} className="num h-8 w-8 rounded-control border border-guilloche text-paper disabled:opacity-40">
                 +
               </button>
             </div>
           </div>
-          <motion.button
-            layoutId="commit-dialog"
-            type="button"
-            disabled={blocked || busy || !chainReady}
-            onClick={startCommit}
-            className="bg-ink px-3 py-2 text-body text-paper disabled:opacity-50"
-            style={{ borderRadius: 6 }}
-          >
-            Commit {bidsWord(lots)}
-          </motion.button>
-          <MorphingDialog open={pending !== null} onClose={() => setPending(null)} layoutId="commit-dialog" title={`Commit ${bidsWord(lots)}`}>
-            <p className="mt-2 text-body">This is what goes on chain. Each bid locks {lotAmount}: the lot plus {formatAda(BID_EXTRA_LOVELACE)} that comes back with it.</p>
-            <ul className="font-condensed mt-3 flex flex-col gap-2">
-              {pending?.commitments.map((c, i) => (
-                <li key={c} className="text-body">
-                  <span className="text-caption text-guilloche-text">Commitment {i + 1}</span>
-                  <br />
-                  <span className="num break-all" data-testid="commitment">
-                    {c}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-4 rounded-paper border border-guilloche bg-paper px-3 py-2 text-body font-medium">Your rate stays in this browser until you reveal it.</p>
-            <div className="mt-4 flex justify-end gap-2">
-              <button type="button" onClick={() => setPending(null)} className="rounded-control border border-guilloche px-3 py-2 text-body">
-                Not now
-              </button>
-              <button type="button" onClick={confirmCommit} className="rounded-control bg-ink px-3 py-2 text-body text-paper">
-                Sign and send
-              </button>
-            </div>
+          <MorphingDialog transition={{ type: "spring", stiffness: 320, damping: 32, mass: 0.9 }}>
+            <MorphingDialogTrigger disabled={blocked || !chainReady} className="bg-paper px-3 py-2 text-body font-medium text-ink disabled:border disabled:border-guilloche disabled:bg-transparent disabled:font-normal disabled:text-guilloche-light" style={{ borderRadius: 6 }}>
+              Commit {bidsWord(lots)}
+            </MorphingDialogTrigger>
+            <MorphingDialogContainer>
+              <MorphingDialogContent className="paper-surface print-edge mx-4 w-full max-w-lg p-6 shadow-[0_18px_40px_-12px_rgba(20,38,58,0.55)]" style={{ borderRadius: 10 }}>
+                {session && <CommitSummary session={session} loanId={loanId} rate={rate} lots={lots} firstNonce={firstNonce} lotAmount={lotAmount} onConfirm={confirmCommit} />}
+                <MorphingDialogClose className="top-4 right-4 text-ink" />
+              </MorphingDialogContent>
+            </MorphingDialogContainer>
           </MorphingDialog>
         </>
       )}
 
       {showReveal && (
-        <div className="flex flex-col gap-2">
-          <button type="button" disabled={blocked || busy || !revealOpen} onClick={reveal} className="rounded-control bg-ink px-3 py-2 text-body text-paper disabled:opacity-50">
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" disabled={blocked || busy || !revealOpen} onClick={reveal} className="rounded-control bg-paper px-3 py-2 text-body font-medium text-ink disabled:border disabled:border-guilloche disabled:bg-transparent disabled:font-normal disabled:text-guilloche-light">
             Reveal my bids
           </button>
-          <p className="text-caption text-guilloche-text">
+          <p className="min-w-0 flex-1 text-caption text-guilloche-light">
             {revealOpen
               ? mineSealed.length === 0
                 ? "You have no sealed bids in this auction."
@@ -254,7 +268,7 @@ export function BidPanel({ datum, stage, bids, session, now }: { datum: AuctionD
       )}
 
       {problem && (
-        <p role="alert" className="text-body text-oxblood">
+        <p role="alert" className="border-l-2 border-paper pl-2 text-body">
           {problem}
         </p>
       )}
@@ -267,7 +281,7 @@ export function BidPanel({ datum, stage, bids, session, now }: { datum: AuctionD
               <tr key={`${b.ref.txHash}#${b.ref.outputIndex}`} className="border-t border-guilloche/40 align-top" data-testid={`my-bid-${won ? "won" : "other"}`}>
                 <th scope="row" className="py-2 pr-2 text-left font-normal">
                   <span className="block">Bid {short}</span>
-                  <span className="block text-caption text-guilloche-text">{status}</span>
+                  <span className="block text-caption text-guilloche-light">{status}</span>
                   {won && (
                     <span className="gilt-foil mt-1 inline-block rounded-paper px-1.5 text-caption font-medium text-ink" data-testid="win-stamp">
                       Winning lot
@@ -280,7 +294,7 @@ export function BidPanel({ datum, stage, bids, session, now }: { datum: AuctionD
                       type="button"
                       disabled={blocked || !chainReady}
                       onClick={() => void tx({ doing: action.doing, done: action.done }, async ({ signing }) => (signing(), action.run()))}
-                      className="rounded-control border border-guilloche bg-paper px-3 py-1.5 text-caption disabled:opacity-50"
+                      className="rounded-control bg-paper px-3 py-1.5 text-caption text-ink disabled:border disabled:border-guilloche disabled:bg-transparent disabled:text-guilloche-light"
                     >
                       {action.label}
                     </button>

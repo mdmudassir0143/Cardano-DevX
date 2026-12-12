@@ -1,3 +1,7 @@
+import { Bar } from "@/components/charts/bar";
+import { BarChart } from "@/components/charts/bar-chart";
+import { BarYAxis } from "@/components/charts/bar-y-axis";
+import { Grid } from "@/components/charts/grid";
 import { type AuctionDatum, type BidView, clear } from "gilt-off-chain/browser";
 import { useMemo, useState } from "react";
 import { ClearingStage, type ClearingInput } from "../../art/ClearingStage";
@@ -12,21 +16,34 @@ export function histogramOf(bids: BidView[]): [number, number][] {
   return [...m.entries()].sort((a, b) => a[0] - b[0]);
 }
 
-/** Horizontal bars, highest rate on top like an order book; the gilt line marks where the auction would clear. */
+const BAND = 44;
+const MARGIN = { top: 8, right: 56, bottom: 8, left: 84 };
+
+/** Bklit horizontal bar chart, highest rate on top like an order book; the gilt line marks where the auction would clear. */
 function RateBars({ histogram, clearRate, caption }: { histogram: [number, number][]; clearRate?: number; caption: string }) {
   const rungs = [...histogram].reverse();
-  const max = Math.max(1, ...histogram.map(([, n]) => n));
+  const data = rungs.map(([rate, n]) => ({ rate: formatRate(rate), lots: n }));
+  const height = Math.max(8 * BAND, rungs.length * BAND) + MARGIN.top + MARGIN.bottom;
+  const band = (height - MARGIN.top - MARGIN.bottom) / rungs.length;
+  const clearIdx = rungs.findIndex(([r]) => r === clearRate);
   return (
-    <div role="img" aria-label="Rate histogram" className="flex flex-col" data-testid="rate-histogram">
-      {rungs.map(([rate, n]) => (
-        <div key={rate} className="relative flex items-center gap-3 py-1" data-rate={rate}>
-          <span className="font-condensed num w-16 text-right text-body">{formatRate(rate)}</span>
-          <span className="h-4 rounded-paper bg-guilloche" style={{ width: `${(n / max) * 70}%`, minWidth: 6 }} />
-          <span className="font-condensed num text-caption">{n} {n === 1 ? "lot" : "lots"}</span>
-          {rate === clearRate && <span aria-hidden className="gilt-foil absolute inset-x-0 bottom-0 h-0.5" />}
-        </div>
-      ))}
-      <p className="mt-2 text-caption text-guilloche-text">{caption}</p>
+    <div role="img" aria-label="Rate histogram" data-testid="rate-histogram">
+      <div className="relative" style={{ height }}>
+        <BarChart data={data} xDataKey="rate" orientation="horizontal" aspectRatio="auto" margin={MARGIN} className="h-full" barGap={0.35}>
+          <Grid vertical />
+          <Bar dataKey="lots" fill="var(--guilloche)" lineCap={2} />
+          <BarYAxis />
+        </BarChart>
+        {clearIdx >= 0 && <span aria-hidden className="gilt-foil pointer-events-none absolute right-0 left-0 h-0.5" style={{ top: MARGIN.top + band * (clearIdx + 1) }} />}
+      </div>
+      <ul className="font-condensed num mt-2 grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-x-4 text-caption text-guilloche-text">
+        {rungs.map(([rate, n]) => (
+          <li key={rate}>
+            {formatRate(rate)}: {n} {n === 1 ? "lot" : "lots"}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 text-caption text-guilloche-text">{caption}</p>
     </div>
   );
 }
@@ -90,7 +107,7 @@ export function OrderBook({ datum, stage, bids }: { datum: AuctionDatum; stage: 
   }, [histogram, datum.terms.targetLots, datum.terms.minFillLots]);
 
   return (
-    <section aria-labelledby="book-title" className="paper-surface on-paper print-edge rounded-paper p-5">
+    <section aria-labelledby="book-title" className="paper-surface on-paper print-edge rounded-paper p-6 xl:min-h-[34rem]">
       <h2 id="book-title" className="text-h3">
         Order book
       </h2>

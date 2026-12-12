@@ -231,3 +231,20 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Bklit chart variables mapped to the palette (the registry ships blue/violet defaults). */
+:root, .on-paper {
+  --chart-1: var(--guilloche);
+  --chart-2: var(--gilt-a);
+  --chart-line-primary: var(--guilloche);
+  --chart-line-secondary: var(--ink);
+  --chart-positive: var(--verdigris);
+  --chart-negative: var(--oxblood);
+  --chart-background: var(--paper);
+  --chart-foreground: var(--ink);
+  --chart-foreground-muted: var(--guilloche-text);
+  --chart-label: var(--ink);
+  --chart-grid: color-mix(in srgb, var(--guilloche) 35%, transparent);
+  --chart-crosshair: var(--ink);
+  --chart-indicator-color: var(--ink);
+}

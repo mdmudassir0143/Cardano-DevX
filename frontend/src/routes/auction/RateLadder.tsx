@@ -1,3 +1,5 @@
+import { ChoiceChips } from "@/components/watermelon/emoji-spree-choice-chips";
+import { ScrubSlider } from "@/components/watermelon/scrub-slider";
 import { useEffect, useId, useState } from "react";
 import { formatRate } from "../../lib/format";
 
@@ -49,39 +51,30 @@ export function RateLadder({ valueBps, tickBps, maxBps, onChange }: { valueBps: 
         onKeyDown={(e) => e.key === "Enter" && commit((e.target as HTMLInputElement).value)}
         className="num w-full rounded-control border border-guilloche bg-paper px-3 py-2 text-body text-ink"
       />
-      <p id={`${id}-msg`} role="status" className="min-h-[1.45em] text-caption text-guilloche-text">
+      <p id={`${id}-msg`} role="status" className="min-h-[1.45em] text-caption text-guilloche-light">
         {message ?? `Ticks of ${formatRate(tickBps)}, up to ${formatRate(maxBps)}.`}
       </p>
-      <input
-        type="range"
-        aria-label="Rate slider"
+      <ScrubSlider
+        label="Rate slider"
         min={0}
         max={maxBps}
         step={tickBps}
         value={valueBps}
-        onChange={(e) => {
+        format={formatRate}
+        onChange={(v) => {
           setMessage(undefined);
-          onChange(Number(e.target.value));
+          onChange(v);
         }}
-        className="w-full accent-[#2F7D63]"
       />
-      <ul className="flex flex-wrap gap-2" aria-label="Quick rates">
-        {quickRates(tickBps, maxBps).map((r) => (
-          <li key={r}>
-            <button
-              type="button"
-              aria-pressed={r === valueBps}
-              onClick={() => {
-                setMessage(undefined);
-                onChange(r);
-              }}
-              className={`num rounded-control border border-guilloche px-2 py-1 text-caption ${r === valueBps ? "bg-ink text-paper" : "bg-paper text-ink"}`}
-            >
-              {formatRate(r)}
-            </button>
-          </li>
-        ))}
-      </ul>
+      <ChoiceChips
+        label="Quick rates"
+        items={quickRates(tickBps, maxBps).map((r) => ({ id: String(r), label: formatRate(r) }))}
+        value={String(valueBps)}
+        onChange={(id) => {
+          setMessage(undefined);
+          onChange(Number(id));
+        }}
+      />
     </div>
   );
 }

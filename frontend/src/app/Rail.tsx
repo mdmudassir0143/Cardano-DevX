@@ -12,14 +12,14 @@ const links = [
 
 export function SlotClock() {
   const now = useChainNow();
-  if (!now) return <p className="text-caption text-guilloche-light">Waiting for the chain tip.</p>;
+  if (!now) return <div className="text-caption text-guilloche-light">Waiting for the chain tip.</div>;
   return (
-    <p className="text-caption text-guilloche-light" aria-label="Current slot">
+    <div className="text-caption text-guilloche-light" role="group" aria-label="Current slot">
       <span>Slot </span>
       <span className="num inline-flex align-bottom text-paper">
         <SlidingNumber value={preprodSlot(now)} />
       </span>
-    </p>
+    </div>
   );
 }
 

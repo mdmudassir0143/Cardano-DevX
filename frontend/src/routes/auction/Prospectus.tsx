@@ -1,24 +1,28 @@
 import { coupon, due, type AuctionDatum } from "gilt-off-chain/browser";
 import { useId, useState } from "react";
-import { formatAda, formatRate, shortHash } from "../../lib/format";
+import { Gauge } from "@/components/charts/gauge";
+import { formatAda, formatAdaShort, formatRate, shortHash } from "../../lib/format";
 
 const DAY = 86_400_000;
 
-/** A half-circle gauge of collateral value over principal. The ratio comes from the price the reader types. */
-export function Gauge({ ratio, label }: { ratio: number | null; label: string }) {
-  const R = 54;
-  const arc = Math.PI * R;
-  const f = ratio === null ? 0 : Math.min(ratio / 3, 1); // full scale at 300%
+/** Bklit gauge of collateral value over principal; full scale is 300%. The ratio comes from the price the reader types. */
+export function CollateralGauge({ ratio }: { ratio: number }) {
+  const pct = Math.round(ratio * 100);
   return (
-    <figure role="img" aria-label={label} className="flex flex-col items-center">
-      <svg viewBox="0 0 140 80" width="160" aria-hidden>
-        <path d="M16 70 A54 54 0 0 1 124 70" fill="none" stroke="#5F7F78" strokeOpacity="0.35" strokeWidth="10" />
-        <path d="M16 70 A54 54 0 0 1 124 70" fill="none" stroke={ratio !== null && ratio < 1.5 ? "#7A2430" : "#2F7D63"} strokeWidth="10" strokeDasharray={`${arc * f} ${arc}`} />
-        <text x="70" y="66" textAnchor="middle" className="font-figure" fontSize="20" fill="#14263A">
-          {ratio === null ? "n/a" : `${Math.round(ratio * 100)}%`}
-        </text>
-      </svg>
-    </figure>
+    <div role="img" aria-label={`Collateral ratio ${pct}% at your price`} className="mx-auto w-44">
+      <Gauge
+        value={Math.min(100, (ratio / 3) * 100)}
+        centerValue={pct}
+        suffix="%"
+        arcStyle="solid"
+        arcThickness={0.06}
+        width={176}
+        height={110}
+        activeFill={ratio < 1.5 ? "#7A2430" : "#2F7D63"}
+        inactiveFill="#5F7F78"
+        inactiveFillOpacity={0.3}
+      />
+    </div>
   );
 }
 
@@ -36,7 +40,7 @@ export function Prospectus({ datum, funded }: { datum: AuctionDatum; funded?: nu
   const lots = settled ? (funded ?? settled.accepted) : t.targetLots;
 
   return (
-    <section aria-labelledby={`${id}-t`} className="paper-surface on-paper print-edge rounded-paper p-5">
+    <section aria-labelledby={`${id}-t`} className="paper-surface on-paper rounded-paper border-r-4 border-double border-guilloche p-5">
       <h2 id={`${id}-t`} className="text-h3">
         Prospectus
       </h2>
@@ -68,9 +72,10 @@ export function Prospectus({ datum, funded }: { datum: AuctionDatum; funded?: nu
         inputMode="decimal"
         value={price}
         onChange={(e) => setPrice(e.target.value.replace(/[^0-9.]/g, ""))}
-        className="num mt-1 w-full rounded-control border border-guilloche bg-paper px-3 py-2"
+        placeholder="For example 0.25"
+        className="num mt-1 w-full rounded-control border border-guilloche bg-paper px-3 py-2 placeholder:text-guilloche-text/70"
       />
-      <Gauge ratio={ratio} label={ratio === null ? "Collateral ratio: enter a price" : `Collateral ratio ${Math.round(ratio * 100)}% at your price`} />
+      {ratio === null ? <p className="mt-2 text-body">Enter a price to see how many times the collateral covers the principal.</p> : <CollateralGauge ratio={ratio} />}
 
       <hr className="double-rule my-4" />
 
@@ -93,7 +98,7 @@ export function Prospectus({ datum, funded }: { datum: AuctionDatum; funded?: nu
                 {k}
                 {k === t.periods ? " (with principal)" : ""}
               </th>
-              <td className="py-1 text-right">{formatAda(due(k, t.periods, lots, c, t.lot))}</td>
+              <td className="py-1 text-right">{formatAdaShort(due(k, t.periods, lots, c, t.lot))}</td>
             </tr>
           ))}
         </tbody>

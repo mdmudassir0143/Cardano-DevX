@@ -24,25 +24,25 @@ export function BorrowerActions({
   const closeReady = stage === "clearing";
   const accepted = datum.phase.kind === "Settled" ? datum.phase.accepted : 0;
   return (
-    <section aria-labelledby="borrower-title" className="paper-surface on-paper print-edge rounded-paper p-5">
+    <section aria-labelledby="borrower-title" className="border-t-2 border-paper pt-4 text-paper">
       <h2 id="borrower-title" className="text-h3">
         Borrower actions
       </h2>
-      <p className="mt-2 text-caption text-guilloche-text">You created this auction.</p>
+      <p className="mt-2 text-caption text-guilloche-light">You created this auction.</p>
       <div className="mt-3 flex flex-col gap-2">
         {(canCancel || stage === "reveal" || stage === "clearing") && (
           <>
             {canCancel && (
-              <button type="button" disabled={!chainReady || !!gateReason} onClick={onCancel} className="rounded-control border border-oxblood px-3 py-2 text-body text-oxblood disabled:opacity-50">
+              <button type="button" disabled={!chainReady || !!gateReason} onClick={onCancel} className="rounded-control border border-paper px-3 py-2 text-body text-paper disabled:border-guilloche disabled:text-guilloche-light">
                 Cancel auction
               </button>
             )}
             {canClose && (
-              <button type="button" disabled={!chainReady || !closeReady || !!gateReason} onClick={onClose} className="rounded-control bg-ink px-3 py-2 text-body text-paper disabled:opacity-50">
+              <button type="button" disabled={!chainReady || !closeReady || !!gateReason} onClick={onClose} className="rounded-control bg-paper px-3 py-2 text-body font-medium text-ink disabled:border disabled:border-guilloche disabled:bg-transparent disabled:font-normal disabled:text-guilloche-light">
                 Close auction
               </button>
             )}
-            <p className="text-caption text-guilloche-text">
+            <p className="text-caption text-guilloche-light">
               {canCancel
                 ? `You can cancel until commits close. Every bidder is then refunded in full.`
                 : closeReady
@@ -57,7 +57,7 @@ export function BorrowerActions({
           </p>
         )}
         {(stage === "failed" || stage === "cancelled") && <p className="text-body">This auction is over. No borrower action is left.</p>}
-        {gateReason && <p className="text-caption text-oxblood">{gateReason}</p>}
+        {gateReason && <p className="border-l-2 border-paper pl-2 text-caption">{gateReason}</p>}
       </div>
     </section>
   );

@@ -17,9 +17,13 @@ registry network access. Registries are declared in `frontend/components.json`:
 | `ui/button.tsx` | shadcn init (radix-vega) | 2026-12-12 | Base button, themed by the tokens | import of `cn` fixed to `@/lib/utils` |
 | `kokonutui/action-search-bar.tsx` (v2.0.0, 2026-10-14) | https://kokonutui.com/r/action-search-bar.json | 2026-12-12 | Command palette (⌘K) in the shell | none yet; restyled through the shadcn variables mapped to the palette |
 | `ui/sliding-number.tsx` | https://motion-primitives.com/c/sliding-number.json | 2026-12-12 | Slot clock in the rail | `type: 'spring' as const` for the typecheck |
+| `charts/*` (`@bklit/bar-chart`, `@bklit/gauge-chart`, with `chart-context`, `grid`, tooltip and pattern deps) | https://ui.bklit.com/r/bar-chart.json, https://ui.bklit.com/r/gauge-chart.json (the host answers 301; the CLI follows it) | 2026-12-12 | Order-book histogram (horizontal `BarChart`, `Bar`, `BarYAxis`, `Grid`) and the collateral-ratio `Gauge` on the auction page | colour variables mapped to the palette in `styles/tokens.css`; `@types/d3-scale`, `@types/d3-shape`, `@types/d3-array` added |
+| `watermelon/scrub-slider.tsx` | https://registry.watermelon.sh/r/scrub-slider.json | 2026-12-12 | Rate ladder slider | controlled (`value`/`onChange`/`step`), pointer events, slider role and arrow keys, palette colours, formatted bubble |
+| `watermelon/emoji-spree-choice-chips.tsx` | https://registry.watermelon.sh/r/emoji-spree-choice-chips.json (Watermelon has no plain choice-chips item) | 2026-12-12 | Quick-rate chips | emoji and particle burst removed; single-select controlled `ChoiceChips`; spring tap kept |
+| `kokonutui/file-upload.tsx` | https://kokonutui.com/r/file-upload.json | 2026-12-12 | Salt backup restore | zinc/dark classes mapped to palette, middle dots removed, `aria-label` on the input |
+| `ui/morphing-dialog.tsx` | https://motion-primitives.com/c/morphing-dialog.json | 2026-12-12 | Commit confirmation | backdrop in ink, `disabled` on the trigger, exported `useMorphingDialog`, dialog title id and `aria-describedby` wired, trigger `aria-label` removed so the button keeps its own name |
 
-Watermelon and Bklit are registered but nothing is pulled from them in F2; the
-Bklit charts and Watermelon form primitives arrive with the pages that use them.
+
 
 ## Decisions
 

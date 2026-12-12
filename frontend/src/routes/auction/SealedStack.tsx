@@ -7,7 +7,7 @@ export function SealedStack({ count }: { count: number }) {
   const H = 150;
   return (
     <figure className="flex flex-col items-center gap-3 py-6" data-testid="sealed-stack">
-      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden>
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-80 max-w-full" aria-hidden>
         {Array.from({ length: shown }, (_, i) => {
           const x = 24 + (i % 4) * 10;
           const y = 96 - i * 6;

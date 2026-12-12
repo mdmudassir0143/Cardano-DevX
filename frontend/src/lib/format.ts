@@ -23,3 +23,14 @@ export function formatRate(bps: number): string {
 export function shortHash(hex: string): string {
   return hex.length <= 9 ? hex : `${hex.slice(0, 4)}…${hex.slice(-4)}`;
 }
+
+/** For tables: at most two decimals, whole ADA from `₳ 1,000` up. Rounds half up. */
+export function formatAdaShort(lovelace: bigint): string {
+  const negative = lovelace < 0n;
+  const abs = negative ? -lovelace : lovelace;
+  const sign = negative ? "-" : "";
+  if (abs >= 1_000_000_000n) return `₳ ${sign}${group(((abs + 500_000n) / 1_000_000n).toString())}`;
+  const cents = (abs + 5_000n) / 10_000n;
+  const frac = (cents % 100n).toString().padStart(2, "0").replace(/0+$/, "");
+  return `₳ ${sign}${group((cents / 100n).toString())}${frac ? `.${frac}` : ""}`;
+}
