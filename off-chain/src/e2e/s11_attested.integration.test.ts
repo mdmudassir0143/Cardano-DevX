@@ -157,7 +157,7 @@ describeDevnet("e2e 11: attested borrower (Midnight add-on)", { timeout: SCENARI
     expect(quantity(tokenUtxos, unit)).toBe(1n);
     // A restarted attestor seeds its state from the chain (assets under its policy).
     const seeded = await mintedFromChain(dv.env, attestor);
-    console.log(`[attestor] minted per chain: ${[...seeded].join(",") || "(none: provider lists no policy assets)"}`);
+    console.log(`[attestor] minted per chain: ${[...seeded].join(",")}`);
     expect([...seeded]).toEqual([borrower.keyHash]);
     // Idempotent: the same event again mints nothing.
     expect((await attestorPass({ contractAddress: CONTRACT, ...midnight, env: dv.env, attestor, submit }, state)).minted).toEqual([]);

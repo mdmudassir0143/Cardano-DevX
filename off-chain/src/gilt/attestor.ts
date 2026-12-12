@@ -195,6 +195,8 @@ export function midnightIndexer(url: string, fetchImpl: typeof fetch = fetch): M
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ query: LATEST_ACTION, variables: { address } }),
+        // An https indexer must not be able to bounce us to plain http (or anywhere else).
+        redirect: "error",
       });
       if (!res.ok) throw new Error(`Midnight indexer HTTP ${res.status}`);
       const body = (await res.json()) as { data?: { contractAction?: unknown }; errors?: { message?: string }[] };
@@ -308,13 +310,23 @@ export async function attestorPass(cfg: AttestorConfig, state: AttestorState): P
   return out;
 }
 
-/** Run `attestorPass` every `intervalMs` until `signal` aborts. */
+/**
+ * Run `attestorPass` every `intervalMs` until `signal` aborts. Before the first
+ * pass `state.minted` is seeded from the chain (`mintedFromChain`), so a
+ * restarted attestor does not mint twice; if that fails (e.g. the provider
+ * can neither list assets nor address history) this throws rather than risk a
+ * double mint. Pass `seedFromChain: false` only if `state.minted` is already
+ * authoritative.
+ */
 export async function runAttestor(
   cfg: AttestorConfig,
   state: AttestorState,
-  opts: { intervalMs?: number; signal?: AbortSignal; onPass?: (r: AttestorPassResult) => void } = {},
+  opts: { intervalMs?: number; signal?: AbortSignal; onPass?: (r: AttestorPassResult) => void; seedFromChain?: boolean } = {},
 ): Promise<void> {
   const interval = opts.intervalMs ?? 20_000;
+  if (opts.seedFromChain !== false) {
+    for (const h of await mintedFromChain(cfg.env, cfg.attestor)) state.minted.add(h);
+  }
   while (!opts.signal?.aborted) {
     try {
       opts.onPass?.(await attestorPass(cfg, state));
