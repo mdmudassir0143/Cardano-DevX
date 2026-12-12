@@ -1,20 +1,83 @@
+<div align="center">
+
 # Gilt
 
-Sealed-bid rate auctions for treasury loans on Cardano.
+### Sealed-bid rate auctions for treasury loans on Cardano
 
-**Team Bright Shadow, Mohammad Mudassir**
+**Team Bright Shadow · Mohammad Mudassir**
+
+[![Cardano](https://img.shields.io/badge/Cardano-preprod-0033AD?logo=cardano&logoColor=white)](deploy/preprod.json)
+[![Aiken](https://img.shields.io/badge/on--chain-Aiken-8B5CF6)](on-chain/)
+[![MeshJS](https://img.shields.io/badge/off--chain-MeshJS-1E293B)](off-chain/)
+[![React](https://img.shields.io/badge/frontend-Vite%20%2B%20React-61DAFB?logo=react&logoColor=black)](frontend/)
+[![CIP-113](https://img.shields.io/badge/certificates-CIP--113-C9A227)](spec/gilt.md)
+[![Status](https://img.shields.io/badge/status-hackathon%20%C2%B7%20unaudited-orange)](#security-notes)
+
+[How it works](#how-a-sealed-bid-auction-works) ·
+[Architecture](#architecture) ·
+[Run it](#run-it) ·
+[Preprod deployment](#preprod-deployment) ·
+[Live demo](#live-demo-loan-on-preprod) ·
+[Spec](spec/gilt.md)
+
+<img src="pitch/img/F4-cleared-1440.png" alt="A cleared Gilt auction: the order book cleared at 7.25% for 4 lots" width="900">
+
+</div>
+
+---
 
 A treasury (a project or a DAO) borrows ADA against its own native token. The
-rate is not set by the borrower or by a pool curve: lenders place sealed bids in
-a commit-reveal, uniform-price auction, and every winning lot is funded at one
-clearing rate. Each funded lot becomes a transferable CIP-113 certificate, a
-fork of the ContractsLibrary event-triggered-assets bond. Solvency is enforced
-rather than assumed: the borrower's collateral is locked in the loan, repayment
-follows a fixed schedule, and anyone can trigger default when a payment is
-missed, after which certificate holders recover the collateral pro rata. No
-operator decides the clearing rate, the winner set or the default.
+rate is not set by the borrower or by a pool curve: lenders place **sealed bids**
+in a commit-reveal, **uniform-price auction**, and every winning lot is funded at
+one clearing rate. Each funded lot becomes a transferable **CIP-113 certificate**,
+a fork of the ContractsLibrary event-triggered-assets bond.
+
+Solvency is enforced rather than assumed: the borrower's collateral is locked in
+the loan, repayment follows a fixed schedule, and anyone can trigger default when
+a payment is missed, after which certificate holders recover the collateral pro
+rata.
+
+> [!IMPORTANT]
+> No operator decides the clearing rate, the winner set or the default.
+
+<table>
+<tr>
+<td width="33%" valign="top">
+
+**🔒 Sealed bids**<br>
+Bids are hashes on chain. No one, including the borrower, sees a rate before the
+deadline.
+
+</td>
+<td width="33%" valign="top">
+
+**⚖️ One clearing rate**<br>
+The lowest rate that fills the loan applies to every winning lot, computed on
+chain from a histogram.
+
+</td>
+<td width="33%" valign="top">
+
+**🛡️ Enforced solvency**<br>
+Escrowed collateral, a fixed schedule and a permissionless default path with
+pro-rata recovery.
+
+</td>
+</tr>
+</table>
 
 ## How a sealed-bid auction works
+
+```mermaid
+flowchart LR
+    A[1 · Create<br/>lock collateral] --> B[2 · Commit<br/>hashed bids]
+    B --> C[3 · Reveal<br/>rate histogram]
+    C --> D{4 · Close<br/>target reached?}
+    D -- yes --> E[5 · Fund<br/>certificates issued]
+    D -- no --> R[Refund everything]
+    E --> F[6 · Repay and settle<br/>coupons, graduation]
+    F -. missed payment .-> G[Default<br/>pro-rata recovery]
+```
 
 1. **Create.** The borrower locks collateral and publishes the terms: lot size,
    target and minimum number of lots, maximum rate, payment interval, number of
@@ -42,7 +105,7 @@ operator decides the clearing rate, the winner set or the default.
    graduates for the principal. If a scheduled payment is missed past the grace
    period, anyone can trigger default and the collateral is recovered pro rata.
 
-The full protocol, state model and invariants are in [`spec/gilt.md`](spec/gilt.md).
+📖 The full protocol, state model and invariants are in [`spec/gilt.md`](spec/gilt.md).
 
 ## Architecture
 
@@ -80,24 +143,45 @@ just test        # unit tests of every component plus the devnet integration run
 just frontend    # Vite dev server for the app
 ```
 
-`just test` starts a local Yaci devnet for the end-to-end scenarios (about
-7 minutes the first time, while the devnet components download). The frontend
-reads [`frontend/.env.example`](frontend/.env.example): copy it to
+> [!NOTE]
+> `just test` starts a local Yaci devnet for the end-to-end scenarios (about
+> 7 minutes the first time, while the devnet components download).
+
+**Frontend.** Copy [`frontend/.env.example`](frontend/.env.example) to
 `frontend/.env`, keep `VITE_NETWORK=preprod`, and optionally set
 `VITE_BLOCKFROST_PROJECT_ID`; without one it reads the chain through the public
 Koios API (`VITE_KOIOS_URL`). The app loads `/deployment.json`, which
 `just frontend` copies from `deploy/preprod.json`. Without a deployment it runs
 on example data.
 
-The off-chain CLI (`npx tsx src/cli.ts help`, from `off-chain/`) mirrors every
+**Off-chain CLI.** `npx tsx src/cli.ts help` (from `off-chain/`) mirrors every
 transaction. With no `INDEXER_URL` or `DEMETER_API_KEY` it uses the public Koios
 API, so a preprod wallet mnemonic in `off-chain/.env` is all it needs.
 `scripts/demo-preprod.ts` is the script that produced the deployment and the
 demo loan below.
 
+<details>
+<summary><b>Screenshots</b></summary>
+<br>
+
+| Landing | Review | On schedule |
+| :---: | :---: | :---: |
+| <img src="pitch/img/F7-1440.png" alt="Landing page" width="280"> | <img src="pitch/img/F5-review-1440.png" alt="Review step" width="280"> | <img src="pitch/img/F6-onSchedule-1440.png" alt="Loan on schedule" width="280"> |
+
+</details>
+
 ## Preprod deployment
 
-Network: preprod. Source of truth: [`deploy/preprod.json`](deploy/preprod.json).
+Network: **preprod**. Source of truth: [`deploy/preprod.json`](deploy/preprod.json).
+
+- **Manifest NFT:** [`69771f48…5b96#0`](https://preprod.cardanoscan.io/transaction/69771f486fc8db48cd5dd354fe93122e7162ebd51549d6f252e7c0c8841a5b96)
+- **Settings:** [`cd8a01d2…4779#0`](https://preprod.cardanoscan.io/transaction/cd8a01d29d67b9eba78b7460d82263e2e7441a501241a7ddd69898c829fe4779)
+- **Reference scripts** for every validator are published at the manifest hold
+  address (listed under `refScripts` in the deployment file).
+
+<details>
+<summary><b>Script hashes, policy IDs and addresses</b></summary>
+<br>
 
 | Component | Script hash / policy ID | Address |
 | --- | --- | --- |
@@ -117,12 +201,7 @@ Network: preprod. Source of truth: [`deploy/preprod.json`](deploy/preprod.json).
 | CIP-113 issuance template | n/a | `addr_test1wrzl4fh7r03snj3alu4cu3kzmhj348ua0wh3hk3ue9nzxaqvw7r7t` |
 | CIP-113 upgrade multisig config | n/a | `addr_test1wpxnjhzwjtfu9f57f75a86v6vrp7sa0df39mk76dha8vgecyghqa2` |
 
-The manifest NFT is at
-[`69771f486fc8db48cd5dd354fe93122e7162ebd51549d6f252e7c0c8841a5b96#0`](https://preprod.cardanoscan.io/transaction/69771f486fc8db48cd5dd354fe93122e7162ebd51549d6f252e7c0c8841a5b96),
-Settings at
-[`cd8a01d29d67b9eba78b7460d82263e2e7441a501241a7ddd69898c829fe4779#0`](https://preprod.cardanoscan.io/transaction/cd8a01d29d67b9eba78b7460d82263e2e7441a501241a7ddd69898c829fe4779).
-Reference scripts for every validator are published at the manifest hold address
-(listed under `refScripts` in the deployment file).
+</details>
 
 ## Live demo loan on preprod
 
@@ -131,23 +210,47 @@ One loan was run end to end on preprod with minute-scale windows (4 min commit,
 collateral is 1,000 units of a test token, and three separate lender wallets
 placed six sealed bids.
 
+<table>
+<tr>
+<td valign="top" width="55%">
+
 | Term | Value |
 | --- | --- |
 | Display name | Gilt demo treasury |
-| Loan id | `c5fe263d5610eb382c655cda05f411f4d555827d569b68a1f679a082` |
+| Loan id | `c5fe263d…a082` |
 | Lot | 50 ADA, target 4 lots, minimum fill 2 |
 | Maximum rate | 20.00% a year |
 | Schedule | 2 payments, one every 3 minutes |
-| Bids (annual rate) | lender 1: 5.00%, 6.00%, 7.00%; lender 2: 8.00%, 8.00%; lender 3: 15.00% |
 
-Result, read from the chain: the auction **cleared at 8.00%** (800 bps) against
-the 20.00% cap, with 4 lots accepted. The three cheaper bids won outright and
-the two 8.00% bids tied at the margin, so the earlier revealer won the last lot
-(`takeAtRate = 1`). All four winners were funded at the single 8.00% rate
-(including lender 1's 5% to 7% bids), the 15.00% bid and the losing tie were
-refunded in full, and four certificates were issued. At the protocol fee of
-0.50% and a 50 ADA lot, each period's coupon at 8.00% is
-`lot * 800 * interval / (10000 * year)`, floored to lovelace.
+</td>
+<td valign="top" width="45%">
+
+| Lender | Bids (annual rate) |
+| --- | --- |
+| 1 | 5.00%, 6.00%, 7.00% |
+| 2 | 8.00%, 8.00% |
+| 3 | 15.00% |
+
+</td>
+</tr>
+</table>
+
+<sub>Full loan id: `c5fe263d5610eb382c655cda05f411f4d555827d569b68a1f679a082`</sub>
+
+> [!TIP]
+> **Result, read from the chain:** the auction **cleared at 8.00%** (800 bps)
+> against the 20.00% cap, with **4 lots accepted**.
+
+The three cheaper bids won outright and the two 8.00% bids tied at the margin,
+so the earlier revealer won the last lot (`takeAtRate = 1`). All four winners
+were funded at the single 8.00% rate (including lender 1's 5% to 7% bids), the
+15.00% bid and the losing tie were refunded in full, and four certificates were
+issued. At the protocol fee of 0.50% and a 50 ADA lot, each period's coupon at
+8.00% is `lot * 800 * interval / (10000 * year)`, floored to lovelace.
+
+<details>
+<summary><b>Every transaction of the demo loan</b></summary>
+<br>
 
 | Step | Transaction |
 | --- | --- |
@@ -163,32 +266,34 @@ refunded in full, and four certificates were issued. At the protocol fee of
 | Refund (losing bids) | [`b85b740b1e9b...`](https://preprod.cardanoscan.io/transaction/b85b740b1e9ba44cacfc4ac665b954d16237d462abdbe71830859fc3da258f3d), [`373c82ac52fe...`](https://preprod.cardanoscan.io/transaction/373c82ac52fe18631b1b9e0335630248479aecdb48c4fd18db9a700ac5cf6604) |
 | Fund (winning bids, certificates issued) | [`b69735259795...`](https://preprod.cardanoscan.io/transaction/b6973525979589b700d8f023326756b991acf1f2f32259ec112d1b5d42c0ea80), [`9682f033c1aa...`](https://preprod.cardanoscan.io/transaction/9682f033c1aa1a91fd8daa7081a4271704b0cbaff6b0cdca54d5b7b5e7c61bd2) |
 
+</details>
+
 Repayment, coupon claims and graduation are covered by the devnet end-to-end
 scenarios (`just test-integration`) rather than the preprod run, since the
 preprod loan's schedule is intentionally minutes long.
-
 
 ## Security notes
 
 The threat model, with each defence mapped to an invariant and a test, is in
 [`spec/gilt.md`](spec/gilt.md) section 7. In short:
 
-- Bids are hash-committed with a 32-byte salt and a fixed size; reveal needs the
-  owner's authorization; the clearing rate is recomputed on chain from the
+- 🔐 Bids are hash-committed with a 32-byte salt and a fixed size; reveal needs
+  the owner's authorization; the clearing rate is recomputed on chain from the
   histogram; the marginal tie-break is fixed at reveal.
-- Every payout of script-held value carries a `PayoutTag` datum naming the input
-  it pays for, so one output cannot satisfy two inputs.
-- Terms are snapshotted into the auction at creation; later Settings changes
+- 🏷️ Every payout of script-held value carries a `PayoutTag` datum naming the
+  input it pays for, so one output cannot satisfy two inputs.
+- 📸 Terms are snapshotted into the auction at creation; later Settings changes
   never alter a live loan. Pause blocks only new auctions and bids, never exits.
-- The default path is permissionless, and no admin or keeper key can move
+- 🚪 The default path is permissionless, and no admin or keeper key can move
   escrowed funds.
-- Out of scope: lenders carry the price risk of the collateral token (there is
+- ⚠️ Out of scope: lenders carry the price risk of the collateral token (there is
   no oracle), the CIP-113 core and the ContractsLibrary (v0.2.0, pre-release)
   are trusted infrastructure and are not audited, and reveals queue on the
   auction UTxO (a liveness limit, never a correctness one).
 
-This is hackathon software and has not been audited. The preprod deployment
-uses throwaway test ADA.
+> [!WARNING]
+> This is hackathon software and has not been audited. The preprod deployment
+> uses throwaway test ADA.
 
 ## Midnight eligibility add-on (optional)
 
@@ -212,5 +317,13 @@ just test-midnight
 - [`spec/devx-notes.md`](spec/devx-notes.md): tooling notes from building on cardano-init and the ContractsLibrary
 - [`AGENTS.md`](AGENTS.md): component layout and conventions
 
-Gilt builds on IOG's [contracts-library](https://github.com/input-output-hk/contracts-library)
-v0.2.0 and was scaffolded with [cardano-init](https://github.com/input-output-hk/cardano-init).
+---
+
+<div align="center">
+<sub>
+Gilt builds on IOG's <a href="https://github.com/input-output-hk/contracts-library">contracts-library</a>
+v0.2.0 and was scaffolded with <a href="https://github.com/input-output-hk/cardano-init">cardano-init</a>.
+<br>
+Built by Team Bright Shadow for the Cardano DevX Hackathon.
+</sub>
+</div>
