@@ -13,6 +13,7 @@
     "@contracts-library/meshjs": "0.2.0",
     "@meshsdk/core": "2.0.1",
     "@meshsdk/core-cst": "2.0.1",
+    "animejs": "5.0.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "gilt-off-chain": "file:../off-chain",
