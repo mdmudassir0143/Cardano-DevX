@@ -184,8 +184,8 @@ export async function buildTx(
 }
 
 export async function protocolParams(env: ChainEnv): Promise<Protocol> {
-  // No epoch argument: the latest parameters (a fresh devnet has none for epoch 0).
-  return env.params ?? env.provider.fetchProtocolParameters();
+  // NaN = the latest parameters (a fresh devnet has none for epoch 0).
+  return env.params ?? env.provider.fetchProtocolParameters(Number.NaN);
 }
 
 // ---------------------------------------------------------- chain reads
