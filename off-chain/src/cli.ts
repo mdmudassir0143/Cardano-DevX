@@ -32,7 +32,7 @@ import {
   revealBids,
   type TermsInput,
 } from "./gilt/auction.js";
-import type { GiltParams } from "./gilt/datum.js";
+import { type GiltParams, parseBidDatum } from "./gilt/datum.js";
 import {
   accountOf,
   defaultDeploymentPath,
@@ -61,7 +61,7 @@ import {
   triggerDefault,
 } from "./gilt/loan.js";
 import { couponName } from "./gilt/names.js";
-import { ALL_REF_SCRIPTS, type ChainEnv, publishRefScripts } from "./gilt/tx.js";
+import { ALL_REF_SCRIPTS, type ChainEnv, publishRefScripts, scriptAddress } from "./gilt/tx.js";
 
 // ------------------------------------------------------------- context
 
@@ -294,8 +294,23 @@ async function run(argv: string[]): Promise<void> {
     }
     case "reveal": {
       const loanId = hex(args[0], 28, "loanId");
-      const mine = savedBids().filter((b) => b.loanId === loanId);
-      if (mine.length === 0) throw new Error(`no saved bids for ${loanId} in ${BIDS_FILE}`);
+      const saved = savedBids().filter((b) => b.loanId === loanId);
+      if (saved.length === 0) throw new Error(`no saved bids for ${loanId} in ${BIDS_FILE}`);
+      // A salt is saved before its commit is submitted, so an entry whose
+      // commit never landed (or whose bid is already revealed or spent) has
+      // no Sealed UTxO: skip it rather than fail the whole reveal.
+      const bidScript = d.scripts.hashes.bid;
+      const live = new Map<string, UTxO>();
+      for (const u of await e.provider.fetchAddressUTxOs(scriptAddress(bidScript, e.networkId), bidScript + loanId)) {
+        live.set(`${u.input.txHash}#${u.input.outputIndex}`, u);
+      }
+      const mine: SavedBid[] = [];
+      for (const b of saved) {
+        const u = live.get(`${b.outRef.txHash}#${b.outRef.outputIndex}`);
+        if (u?.output.plutusData && parseBidDatum(u.output.plutusData, e.networkId).state.kind === "Sealed") mine.push(b);
+        else console.log(`skipping ${b.outRef.txHash}#${b.outRef.outputIndex}: no unspent sealed bid there`);
+      }
+      if (mine.length === 0) throw new Error(`none of the saved bids of ${loanId} is sealed on-chain`);
       return void (await ctx.submit(await revealBids(d, w, loanId, mine, e)));
     }
     case "close": {
