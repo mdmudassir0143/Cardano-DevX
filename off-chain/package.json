@@ -14,6 +14,10 @@
     "./node": {
       "types": "./dist/node.d.ts",
       "import": "./dist/node.js"
+    },
+    "./deploy": {
+      "types": "./dist/gilt/deploy.d.ts",
+      "import": "./dist/gilt/deploy.js"
     }
   },
   "files": [
@@ -36,6 +40,7 @@
   "dependencies": {
     "@contracts-library/meshjs": "0.2.0",
     "@meshsdk/core": "2.0.1",
+    "@meshsdk/core-cst": "2.0.1",
     "dotenv": "^16.4.0"
   },
   "devDependencies": {

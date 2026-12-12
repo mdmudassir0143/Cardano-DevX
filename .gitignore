@@ -27,3 +27,6 @@ Thumbs.db
 # Generated blueprint (rebuilt by `just build`)
 blueprint/plutus.json
 on-chain/plutus.json
+
+# Local devnet deployments (preprod is committed)
+deploy/devnet.json
