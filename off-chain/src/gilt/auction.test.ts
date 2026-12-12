@@ -6,7 +6,15 @@
 // e.g. stake registration of withdraw-0 scripts).
 
 import { scriptAddressOf } from "@contracts-library/meshjs";
-import { type BuiltOutput, guard, referenceInput, resolveScriptHash, serializeData, spend } from "@meshsdk/core";
+import {
+  type BuiltOutput,
+  guard,
+  output,
+  referenceInput,
+  resolveScriptHash,
+  serializeData,
+  spend,
+} from "@meshsdk/core";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -29,6 +37,7 @@ import {
 } from "./auction.js";
 import {
   auctionActionToData,
+  auctionDatumToData,
   bidActionToData,
   outRefToData,
   parseAuctionDatum,
@@ -39,11 +48,12 @@ import {
 } from "./datum.js";
 import type { GiltDeployment } from "./deploy.js";
 import { giltActionEffect } from "./dao.js";
-import { clear, coupon, record } from "./math.js";
+import { clear, coupon } from "./math.js";
 import { auctionName, collateralName, vaultName } from "./names.js";
 import {
   buildTx,
   type ChainEnv,
+  lovelaceOf,
   publishRefScripts,
   scriptOf,
   slotWindow,
@@ -195,45 +205,76 @@ describe("auction builders (offline, validators evaluated)", () => {
       { rateBps: 500, salt: salt(4) },
     ], w.env);
     w.chain.apply(c2.built);
+    expect(c1.built.txHash).not.toBe(c2.built.txHash);
     w.clock.now = T0 + 130_000;
-    // First batch: l1's single bid, moving Bidding -> Revealing.
-    const r1 = await revealBids(w.d, w.l1, loanId, [{ outRef: c1.outRefs[0], rateBps: 800, salt: salt(1) }], w.env);
+    // First batch: one 500 bid, moving Bidding -> Revealing{[500,1]}.
+    const r1 = await revealBids(w.d, w.l2, loanId, [{ outRef: c2.outRefs[2], rateBps: 500, salt: salt(4) }], w.env);
     w.chain.apply(r1.built);
-    // Second batch handed over in reverse order.
+    // Second batch: three same-rate bids from two commit txs (two tx ids),
+    // handed over shuffled; seq must follow (tx id bytes, index).
     const given = [
-      { outRef: c2.outRefs[2], rateBps: 500, salt: salt(4) },
       { outRef: c2.outRefs[1], rateBps: 800, salt: salt(3) },
+      { outRef: c1.outRefs[0], rateBps: 800, salt: salt(1) },
       { outRef: c2.outRefs[0], rateBps: 800, salt: salt(2) },
     ];
-    const r2 = await revealBids(w.d, w.l2, loanId, given, w.env);
-    const sorted = [...given].sort((a, b) =>
-      a.outRef.txHash === b.outRef.txHash
-        ? a.outRef.outputIndex - b.outRef.outputIndex
-        : a.outRef.txHash < b.outRef.txHash ? -1 : 1,
+    const r2 = await revealBids(w.d, w.l1, loanId, given, w.env);
+    const key = (r: { txHash: string; outputIndex: number }) => `${r.txHash}#${r.outputIndex}`;
+    const sorted = [...given].sort((x, y) =>
+      x.outRef.txHash === y.outRef.txHash
+        ? x.outRef.outputIndex - y.outRef.outputIndex
+        : x.outRef.txHash < y.outRef.txHash ? -1 : 1,
     );
-    let hist: [number, number][] = [[800, 1]];
-    const expectedSeq = new Map<string, number>();
-    for (const b of sorted) {
-      const r = record(hist, b.rateBps);
-      hist = r.histogram;
-      expectedSeq.set(b.salt, r.seq);
-    }
+    // Same-rate reveals in one batch get 0, 1, 2 in sorted-outref order.
+    const expected = new Map(sorted.map((b, i) => [key(b.outRef), i]));
+    // Each bid input is matched to its continuation through its spend
+    // redeemer (index = position among the sorted inputs) and the outputs,
+    // which follow the inputs' sorted order.
     const bidOuts = r2.built.outputs.filter((o) => o.address === bidAddr(w.d));
     expect(bidOuts).toHaveLength(3);
-    const seqs = bidOuts.map((o) => parseBidDatum(datumOf(o)).state);
-    expect(new Set(seqs.map((s) => (s.kind === "Revealed" ? `${s.rateBps}:${s.seq}` : "x")))).toEqual(
-      new Set(["500:0", "800:1", "800:2"]),
-    );
-    // Each spend redeemer carries its own rate and salt.
-    for (const b of given) {
-      const data = serializeData(bidActionToData({ kind: "Reveal", rateBps: b.rateBps, salt: b.salt }));
-      expect(r2.built.redeemers.some((r) => r.tag === "SPEND" && r.data === data)).toBe(true);
-    }
+    const bidInputs = r2.built.inputs.filter((i) => i.address === bidAddr(w.d));
+    expect(bidInputs.map((i) => key(i))).toEqual(sorted.map((b) => key(b.outRef)));
+    bidInputs.forEach((input, k) => {
+      const st = parseBidDatum(datumOf(bidOuts[k])).state;
+      expect(st).toEqual({ kind: "Revealed", rateBps: 800, seq: expected.get(key(input)) });
+      expect(bidOuts[k].value).toEqual(input.value);
+      const redeemer = r2.built.redeemers.find(
+        (r) => r.tag === "SPEND" && r.index === r2.built.inputs.findIndex((i) => key(i) === key(input)),
+      );
+      const b = given.find((g) => key(g.outRef) === key(input))!;
+      expect(redeemer?.data).toBe(serializeData(bidActionToData({ kind: "Reveal", rateBps: 800, salt: b.salt })));
+    });
     const a = parseAuctionDatum(datumOf(r2.built.outputs.find((o) => o.address === auctionAddr(w.d))!));
-    expect(a.phase).toEqual({ kind: "Revealing", histogram: hist });
-    expect(expectedSeq.get(salt(2))).toBeDefined();
+    expect(a.phase).toEqual({ kind: "Revealing", histogram: [[500, 1], [800, 3]] });
     expect(r2.built.validity?.from).toBeGreaterThan(T0 + 120_000);
-    expect(r2.built.signers.keys.map((k) => k.keyHash)).toContain(w.l2.keyHash);
+    const signers = r2.built.signers.keys.map((k) => k.keyHash);
+    expect(signers).toEqual(expect.arrayContaining([w.l1.keyHash, w.l2.keyHash]));
+  });
+
+  it("revealBids rebuilds and resubmits once on BadInputsUTxO", async () => {
+    const { loanId } = await created(w);
+    w.clock.now = T0 + 10_000;
+    const c = await commitBids(w.d, w.l1, loanId, [{ rateBps: 500, salt: salt(7) }], w.env);
+    w.chain.apply(c.built);
+    w.clock.now = T0 + 130_000;
+    const sent: string[] = [];
+    const submit = async (tx: string) => {
+      sent.push(tx);
+      if (sent.length === 1) throw new Error("submitTx rejected: ConwayUtxoFailure (BadInputsUTxO ...)");
+      return "ok-hash";
+    };
+    const bids = [{ outRef: c.outRefs[0], rateBps: 500, salt: salt(7) }];
+    const r = await revealBids(w.d, w.l1, loanId, bids, { ...w.env, submit });
+    expect(sent).toHaveLength(2);
+    expect(r.submitted).toBe("ok-hash");
+    expect(r.txHex).toBe(sent[1]);
+    // Any other submit error is not retried.
+    let calls = 0;
+    const failing = async () => {
+      calls += 1;
+      throw new Error("submitTx rejected: ValueNotConservedUTxO");
+    };
+    await expect(revealBids(w.d, w.l1, loanId, bids, { ...w.env, submit: failing })).rejects.toThrow(/ValueNotConserved/);
+    expect(calls).toBe(1);
   });
 
   it("closeAuction datum equals math.clear result", async () => {
@@ -323,23 +364,42 @@ describe("auction builders (offline, validators evaluated)", () => {
     });
   });
 
-  it("really evaluates the validators: ex-units are measured and a tampered cancel is rejected", async () => {
+  it("really evaluates the validators: a cancel with a mistagged or untagged payout is rejected", async () => {
     const res = await created(w);
     expect(res.built.redeemers.every((r) => r.exUnits.steps > 0n)).toBe(true);
     const auction = w.chain.at(auctionAddr(w.d))[0];
+    const datum = parseAuctionDatum(auction.output.plutusData!);
     w.clock.now = T0 + 5_000;
-    // CancelAuction without the tagged collateral payout: the auction validator must fail.
-    const parts = [
+    // A hand-built cancel, correct in everything but the payout's tag.
+    const cancelWith = async (tag: { txHash: string; outputIndex: number } | null) => [
       referenceInput({ utxo: w.d.manifestRef }),
       spend.plutus({
         utxo: auction,
         script: scriptOf(w.d, "auction"),
         redeemer: { data: auctionActionToData({ kind: "CancelAuction" }) },
       }),
+      output({
+        address: auction.output.address,
+        value: { lovelace: lovelaceOf(auction), [w.d.scripts.hashes.auction + auctionName(res.loanId)]: 1n },
+        datum: { type: "inline", data: auctionDatumToData({ ...datum, phase: { kind: "Cancelled" } }) },
+      }),
+      output({
+        address: datum.terms.payout,
+        value: { [COLL_UNIT]: 10_003n },
+        ...(tag ? { datum: { type: "inline" as const, data: payoutTagToData({ source: tag }) } } : {}),
+      }),
       guard.pubKey({ keyHash: w.borrower.keyHash }),
       await validityPart(w.env, { before: T0 + 120_000 }),
     ];
-    await expect(buildTx(w.env, w.borrower, parts)).rejects.toThrow(/script evaluation failed/);
+    // Control: the identical build with the correct tag passes.
+    const ok = await buildTx(w.env, w.borrower, await cancelWith(auction.input));
+    expect(ok.redeemers.some((r) => r.tag === "SPEND")).toBe(true);
+    // Tag naming another outref (the manifest UTxO): rejected.
+    await expect(buildTx(w.env, w.borrower, await cancelWith(w.d.manifestRef.input))).rejects.toThrow(
+      /script evaluation failed/,
+    );
+    // No tag at all: rejected.
+    await expect(buildTx(w.env, w.borrower, await cancelWith(null))).rejects.toThrow(/script evaluation failed/);
   });
 
   it("refuses a commit after the deadline and a close before the reveal deadline", async () => {
@@ -347,6 +407,10 @@ describe("auction builders (offline, validators evaluated)", () => {
     w.clock.now = T0 + 121_000;
     await expect(commitBids(w.d, w.l1, loanId, [{ rateBps: 500, salt: salt(1) }], w.env)).rejects.toThrow(/too late/);
     await expect(closeAuction(w.d, w.l1, loanId, w.env)).rejects.toThrow(/too early/);
+    w.clock.now = T0 + 10_000;
+    await expect(commitBids(w.d, w.l1, loanId, [{ rateBps: 500, salt: "ab".repeat(31) }], w.env)).rejects.toThrow(
+      /exactly 32 bytes/,
+    );
   });
 });
 

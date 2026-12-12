@@ -154,8 +154,12 @@ export interface BuiltResult {
 
 const UNIT = mConStr0([]);
 
-const outRefCompare = (a: OutRef, b: OutRef): number =>
-  a.txHash === b.txHash ? a.outputIndex - b.outputIndex : a.txHash.toLowerCase() < b.txHash.toLowerCase() ? -1 : 1;
+/** On-chain `bids.outref_compare`: tx id bytes (= lower-case hex order), then index. */
+const outRefCompare = (a: OutRef, b: OutRef): number => {
+  const x = a.txHash.toLowerCase();
+  const y = b.txHash.toLowerCase();
+  return x === y ? a.outputIndex - b.outputIndex : x < y ? -1 : 1;
+};
 
 const unitOf = (policy: string, name: string) => policy + name;
 
@@ -437,6 +441,7 @@ export async function commitBids(
   const h = d.scripts.hashes.bid;
   const address = scriptAddress(h, e.networkId);
   const outs = bids.map((b, i) => {
+    if (!/^[0-9a-fA-F]{64}$/.test(b.salt)) throw new Error(`bid ${i}: salt must be exactly 32 bytes (64 hex chars)`);
     if (b.rateBps < 0 || b.rateBps > t.maxRateBps || b.rateBps % t.tickBps !== 0) {
       throw new Error(`rate ${b.rateBps} is not a tick multiple within 0..${t.maxRateBps}`);
     }
