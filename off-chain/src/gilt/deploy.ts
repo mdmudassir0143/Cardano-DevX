@@ -55,7 +55,9 @@ import { deployCore } from "../cip113/deploy.js";
 import {
   type Account,
   buildWith,
+  chainNowMs,
   collateralOf,
+  devnetSlotConfig,
   registerStakeCredential,
   signAndSubmit,
   waitForTx,
@@ -74,6 +76,7 @@ import {
 } from "./datum.js";
 import { MANIFEST_NAME } from "./names.js";
 import { applyGiltScripts, type GiltScripts } from "./scripts.js";
+import type { ChainEnv, RefScripts } from "./tx.js";
 
 export type GiltParamsTs = GiltParams;
 export type GiltNetwork = "devnet" | "preprod";
@@ -122,6 +125,8 @@ export interface GiltDeployment {
   settings: SettingsParams;
   settingsPolicy: string;
   adapters: AdapterConfig;
+  /** Published reference scripts (see `publishRefScripts` in ./tx.ts); inline when absent. */
+  refScripts?: RefScripts;
 }
 
 const MANIFEST_LOVELACE = 5_000_000n;
@@ -373,6 +378,7 @@ interface DeploymentFile {
   manifestRef: UTxO;
   settingsRef: UTxO;
   registered: true;
+  refScripts?: RefScripts;
   /** Hashes at deploy time; loading re-derives and compares them. */
   hashes: GiltScripts["hashes"];
 }
@@ -390,6 +396,7 @@ export function saveDeployment(d: GiltDeployment, path: string): void {
     manifestRef: d.manifestRef,
     settingsRef: d.settingsRef,
     registered: d.registered,
+    ...(d.refScripts ? { refScripts: d.refScripts } : {}),
     hashes: d.scripts.hashes,
   };
   mkdirSync(dirname(path), { recursive: true });
@@ -432,9 +439,26 @@ export function loadDeployment(path: string): GiltDeployment {
     settings: file.settings,
     settingsPolicy: file.settingsPolicy,
     adapters: file.adapters,
+    ...(file.refScripts ? { refScripts: file.refScripts } : {}),
   };
 }
 
 // Devnet plumbing Task-level callers need alongside deployGilt.
 export { accountOf, makeProvider } from "../cip113/devnet.js";
+
+/**
+ * The chain environment of the auction / loan builders on a Yaci devnet: its
+ * 1 s slot clock (derived from the tip, as the devnet evaluator does), the
+ * tip time as "now", and a `submit` that signs with `payer` (used by
+ * `revealBids`' BadInputsUTxO retry).
+ */
+export async function devnetEnv(provider: YaciProvider, payer?: Account): Promise<ChainEnv> {
+  return {
+    provider,
+    slotConfig: await devnetSlotConfig(),
+    networkId: 0,
+    now: chainNowMs,
+    ...(payer ? { submit: (tx: string) => signAndSubmit(payer, tx) } : {}),
+  };
+}
 export type { Account } from "../cip113/devnet.js";
