@@ -28,6 +28,7 @@ import {
   type Data,
   guard,
   mConStr0,
+  metadata,
   mint,
   minCoin,
   output,
@@ -111,6 +112,45 @@ export interface TermsInput {
   attestation?: { policy: string; name: string } | null;
   /** A payer UTxO holding the attestation asset, spent so the asset is among the inputs. */
   attestationUtxo?: UTxO;
+  /**
+   * Display name (and optional URL) for explorers and the frontend, attached
+   * as a CIP-20 message (label 674: `{ msg: ["Gilt: <name>", "<url>"] }`).
+   * Display-only: no script reads it.
+   */
+  display?: AuctionDisplay;
+}
+
+export interface AuctionDisplay {
+  name: string;
+  url?: string;
+}
+
+/** CIP-20 message prefix of a Gilt display name. */
+export const DISPLAY_PREFIX = "Gilt: ";
+
+const utf8Length = (s: string) => new TextEncoder().encode(s).length;
+
+/**
+ * The CIP-20 metadata part for `display`. Each line must fit one 64-byte
+ * metadata string: a longer one is refused rather than split, so the name
+ * and the URL stay at fixed positions.
+ */
+export function displayPart(display: AuctionDisplay): PartEntry {
+  const name = display.name.trim();
+  if (name.length === 0) throw new Error("the display name is empty");
+  const lines = [DISPLAY_PREFIX + name, ...(display.url !== undefined && display.url !== "" ? [display.url] : [])];
+  for (const line of lines) {
+    if (utf8Length(line) > 64) throw new Error(`display line "${line}" is over 64 bytes (UTF-8); shorten it`);
+  }
+  return metadata({ metadataLabel: 674, value: { msg: lines } });
+}
+
+/** The display a CIP-20 message carries, if it is a Gilt one (inverse of `displayPart`). */
+export function parseDisplay(msg: readonly string[] | null | undefined): AuctionDisplay | undefined {
+  if (!msg || msg.length === 0 || !msg[0].startsWith(DISPLAY_PREFIX)) return undefined;
+  const name = msg[0].slice(DISPLAY_PREFIX.length).trim();
+  if (name.length === 0) return undefined;
+  return msg[1] ? { name, url: msg[1] } : { name };
 }
 
 /** Smart-wallet borrower (`borrower = Script(wallet_auth)`). */
@@ -362,6 +402,7 @@ export async function createAuction(
     }),
     output({ label: "auction", address, value: { ...assets, lovelace }, datum: inline(auctionDatumToData(datum)) }),
     auth.parts,
+    terms.display && displayPart(terms.display),
     await validityPart(e, mergeWindows({ atOrBefore: t.commitDeadline - s.minCommitMs }, auth.window)),
   ];
   const built = await buildTx(e, w, parts);

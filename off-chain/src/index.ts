@@ -3,6 +3,9 @@
 //
 //   import { bundledBlueprint, commitment, deriveSalt } from "gilt-off-chain";
 //
+// A browser SPA imports "gilt-off-chain/browser" (src/browser.ts), the same
+// API minus the keeper and attestor, with a checked Node-free import graph.
+//
 // Node-only helpers (building a provider and wallet from environment
 // variables, waiting for the chain) live behind the "gilt-off-chain/node"
 // subpath, and the one-time deployment (CIP-113 core, Settings, manifest,
@@ -16,12 +19,15 @@
 export * from "./blueprint.js";
 export * from "./gilt/attestor.js";
 export * from "./gilt/auction.js";
+export * from "./gilt/browser-wallet.js";
 export * from "./gilt/dao.js";
 export * from "./gilt/datum.js";
+export { type AdapterConfig, type DeploymentFile, deploymentToJson, type GiltDeployment, type GiltNetwork, parseDeployment } from "./gilt/deployment.js";
 export * from "./gilt/keeper.js";
 export * from "./gilt/loan.js";
 export * from "./gilt/math.js";
 export * from "./gilt/names.js";
+export * from "./gilt/query.js";
 export * from "./gilt/salt.js";
 export * from "./gilt/scripts.js";
 export * from "./gilt/tx.js";

@@ -1,7 +1,7 @@
 {
   "name": "gilt-off-chain",
   "version": "0.0.0",
-  "description": "Off-chain Gilt bindings (MeshJS + contracts-library) — importable as a library",
+  "description": "Off-chain Gilt bindings (MeshJS + contracts-library) \u2014 importable as a library",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
@@ -10,6 +10,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "import": "./dist/browser.js"
     },
     "./node": {
       "types": "./dist/node.d.ts",

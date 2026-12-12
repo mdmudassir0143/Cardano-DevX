@@ -145,6 +145,11 @@ export interface StateRead<T> {
   datum: T;
 }
 
+/** The vault UTxO and its datum (`readVault`). */
+export type VaultRead = StateRead<GiltVaultDatum>;
+/** The collateral UTxO and its datum (`readCollateral`). */
+export type CollateralRead = StateRead<CollateralDatum>;
+
 /** The loan's vault UTxO (vault NFT at the vault script). */
 export async function readVault(d: GiltDeployment, e: ChainEnv, loanId: string): Promise<StateRead<GiltVaultDatum>> {
   const h = d.scripts.hashes;

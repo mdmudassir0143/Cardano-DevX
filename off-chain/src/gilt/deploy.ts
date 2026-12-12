@@ -12,7 +12,8 @@
 //
 // After Register the registry-resolved programmable policy is checked against
 // the manifest's `cip_policy`; any mismatch fails loudly. The result is saved
-// to deploy/<network>.json and re-derived from it by `loadDeployment`.
+// to deploy/<network>.json and re-derived from it by `loadDeployment` (file IO
+// here; the browser-safe `parseDeployment` lives in ./deployment.ts).
 //
 // Node-only (fs). Network calls run on a Yaci devnet today; see
 // `NodeContext`.
@@ -24,8 +25,6 @@ import { fileURLToPath } from "node:url";
 import {
   type Bond,
   type CoreDeployment,
-  type CoreRefs,
-  type CoreConfig,
   type Credential,
   type OneShot,
   nodeAddress,
@@ -50,7 +49,6 @@ import {
   type UTxO,
 } from "@meshsdk/core";
 
-import { issuanceMintCompiledCode } from "../cip113/blueprint.js";
 import { deployCore } from "../cip113/deploy.js";
 import {
   type Account,
@@ -63,7 +61,6 @@ import {
   waitForTx,
   type YaciProvider,
 } from "../cip113/devnet.js";
-import { applyCoreScripts } from "../cip113/scripts.js";
 import {
   asBytes,
   type GiltManifest,
@@ -76,10 +73,12 @@ import {
 } from "./datum.js";
 import { MANIFEST_NAME } from "./names.js";
 import { applyGiltScripts, type GiltScripts } from "./scripts.js";
-import type { ChainEnv, RefScripts } from "./tx.js";
+import { type AdapterConfig, deploymentToJson, type GiltDeployment, type GiltNetwork, parseDeployment } from "./deployment.js";
+import type { ChainEnv } from "./tx.js";
 
 export type GiltParamsTs = GiltParams;
-export type GiltNetwork = "devnet" | "preprod";
+export type { AdapterConfig, DeploymentFile, GiltDeployment, GiltNetwork } from "./deployment.js";
+export { deploymentToJson, parseDeployment } from "./deployment.js";
 
 /**
  * What a deploy needs from the caller: a provider and a funded payer (also
@@ -91,15 +90,6 @@ export interface NodeContext {
   network: GiltNetwork;
   provider: YaciProvider;
   payer: Account;
-}
-
-export interface AdapterConfig {
-  /** Library smart-wallet policy the `wallet_auth` adapter accepts. */
-  walletPolicy: string | null;
-  /** Library DAO proposal policy the `dao_treasury` adapter accepts. */
-  proposalPolicy: string | null;
-  /** Optional smart-wallet policy the DAO treasury must also spend from. */
-  treasuryWalletPolicy: string | null;
 }
 
 export interface DeployOptions {
@@ -119,23 +109,6 @@ export interface DeployOptions {
 }
 
 export type DeployStage = "core" | "settings" | "manifest" | "stakes" | "registered";
-
-export interface GiltDeployment {
-  network: GiltNetwork;
-  core: CoreDeployment;
-  scripts: GiltScripts;
-  manifestRef: UTxO;
-  settingsRef: UTxO;
-  registered: true;
-  // Everything needed to re-derive `scripts` (see loadDeployment).
-  manifestSeed: OneShot;
-  issuer: Credential;
-  settings: SettingsParams;
-  settingsPolicy: string;
-  adapters: AdapterConfig;
-  /** Published reference scripts (see `publishRefScripts` in ./tx.ts); inline when absent. */
-  refScripts?: RefScripts;
-}
 
 const MANIFEST_LOVELACE = 5_000_000n;
 /** Settings UTxO lovelace: room for `current` and a pending `next` ProtocolSettings. */
@@ -397,81 +370,18 @@ export async function deployGilt(
 
 // ------------------------------------------------------------ persistence
 
-interface DeploymentFile {
-  version: 1;
-  network: GiltNetwork;
-  core: { config: CoreConfig; refs: CoreRefs & Record<string, UTxO> };
-  manifestSeed: OneShot;
-  issuer: Credential;
-  settings: SettingsParams;
-  settingsPolicy: string;
-  adapters: AdapterConfig;
-  manifestRef: UTxO;
-  settingsRef: UTxO;
-  registered: true;
-  refScripts?: RefScripts;
-  /** Hashes at deploy time; loading re-derives and compares them. */
-  hashes: GiltScripts["hashes"];
-}
-
 export function saveDeployment(d: GiltDeployment, path: string): void {
-  const file: DeploymentFile = {
-    version: 1,
-    network: d.network,
-    core: { config: d.core.config, refs: d.core.refs as DeploymentFile["core"]["refs"] },
-    manifestSeed: d.manifestSeed,
-    issuer: d.issuer,
-    settings: d.settings,
-    settingsPolicy: d.settingsPolicy,
-    adapters: d.adapters,
-    manifestRef: d.manifestRef,
-    settingsRef: d.settingsRef,
-    registered: d.registered,
-    ...(d.refScripts ? { refScripts: d.refScripts } : {}),
-    hashes: d.scripts.hashes,
-  };
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, JSON.stringify(file, null, 2) + "\n");
+  writeFileSync(path, JSON.stringify(deploymentToJson(d), null, 2) + "\n");
 }
 
 /**
  * Load a saved deployment and re-derive every script from the bundled
- * blueprint. Throws if a re-derived hash differs from the saved one (the
- * blueprint changed since the deploy).
+ * blueprint (`parseDeployment`). Throws if a re-derived hash differs from the
+ * saved one (the blueprint changed since the deploy).
  */
 export function loadDeployment(path: string): GiltDeployment {
-  const file = JSON.parse(readFileSync(path, "utf8")) as DeploymentFile;
-  if (file.version !== 1) throw new Error(`unsupported deployment file version ${file.version}`);
-  const core: CoreDeployment = {
-    config: file.core.config,
-    core: applyCoreScripts(file.core.config),
-    refs: file.core.refs,
-    issuanceMintCode: issuanceMintCompiledCode,
-  };
-  const scripts = applyGiltScripts(core, file.manifestSeed, file.issuer, {
-    policy: file.settingsPolicy,
-    name: file.settings.settingsTokenName,
-  });
-  for (const [k, v] of Object.entries(file.hashes)) {
-    const now = scripts.hashes[k as keyof GiltScripts["hashes"]];
-    if (now !== v) {
-      throw new Error(`${path}: ${k} hash ${v} does not match the bundled blueprint (${now}); redeploy`);
-    }
-  }
-  return {
-    network: file.network,
-    core,
-    scripts,
-    manifestRef: file.manifestRef,
-    settingsRef: file.settingsRef,
-    registered: true,
-    manifestSeed: file.manifestSeed,
-    issuer: file.issuer,
-    settings: file.settings,
-    settingsPolicy: file.settingsPolicy,
-    adapters: file.adapters,
-    ...(file.refScripts ? { refScripts: file.refScripts } : {}),
-  };
+  return parseDeployment(JSON.parse(readFileSync(path, "utf8")), path);
 }
 
 // Devnet plumbing Task-level callers need alongside deployGilt.
