@@ -42,7 +42,7 @@ describeDevnet("e2e 1: happy path", { timeout: SCENARIO_TIMEOUT_MS }, () => {
     expect(funded).toHaveLength(4);
     // Budget record for the report: size and execution units of every crank transaction.
     for (const t of passes.flatMap((p) => p.txs)) {
-      console.log(`[budget] crank tx ${t.txHash}: ${t.txHex.length / 2} bytes, exUnits ${JSON.stringify(t.built.exUnits)}`);
+      console.log(`[budget] crank tx ${t.txHash}: ${t.txHex.length / 2} bytes, exUnits ${JSON.stringify(t.built.exUnits, (_k, v) => (typeof v === "bigint" ? v.toString() : v))}`);
     }
     expect(refunded).toContain(`${l2Loser.ref.txHash}#${l2Loser.ref.outputIndex}`);
     expect(refunded).toHaveLength(2); // l2's second 800 and l3's 1500
