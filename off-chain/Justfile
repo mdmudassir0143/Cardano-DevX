@@ -28,5 +28,20 @@ test: _install
 dev: _install
     npm run start
 
+# Deploy Gilt (CIP-113 core, Settings, manifest, registration, reference
+# scripts) to `network` and save deploy/<network>.json. Reads the connection
+# from ../.env and MNEMONIC from the gitignored off-chain/.env.
+deploy network: _install
+    npx tsx src/cli.ts deploy {{network}}
+
+# One keeper pass: close expired auctions, fund winners, refund, settle
+# unrevealed bids, trigger defaults. Idempotent.
+crank: _install
+    npx tsx src/cli.ts crank
+
+# Scripted happy path on `network` (completed in Task 12).
+demo network: _install
+    npx tsx src/cli.ts demo {{network}}
+
 clean:
     @rm -rf node_modules dist

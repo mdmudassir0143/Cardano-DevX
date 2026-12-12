@@ -291,6 +291,13 @@ funding_window_ms }`. The transaction also mints `vault_name` and
 - Collateral output at `m.collateral`: collateral NFT + the full collateral,
   datum `{ loan_id, Locked { funded: 0 } }`.
 
+The validator does not fix their lovelace. Off-chain, Close funds each with the
+min-ADA of its largest later datum (`paid` near 2^63; `Defaulted` with large
+`live` and `defaulted_at`) plus a margin, because every later continuation
+(`CountFunding`, `TriggerDefault`, `Redeem`) keeps the value exactly while
+the datum grows. Funded at the bare min-ADA of the Close datum, the
+`TriggerDefault` continuation would fall below the ledger's minimum.
+
 The Auction UTxO keeps its NFT and min-ADA and becomes the Loan state. Mint
 without `CreateAuction` is admitted only in a Close transaction, for exactly
 those two names. The only burn admitted is -1 of `vault_name(loan_id)`, only

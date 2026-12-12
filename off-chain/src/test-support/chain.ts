@@ -4,7 +4,7 @@
 // adds its outputs, so builders can be chained offline while Mesh's local
 // evaluator runs the real validators against the mocked state.
 
-import { SETTINGS_TOKEN_NAME, scriptAddressOf, type SettingsParams } from "@contracts-library/meshjs";
+import { registryNodeToData, SETTINGS_TOKEN_NAME, scriptAddressOf, type SettingsParams } from "@contracts-library/meshjs";
 import {
   type BuiltTxData,
   DEFAULT_PROTOCOL_PARAMETERS,
@@ -26,6 +26,7 @@ import type { GiltDeployment } from "../gilt/deploy.js";
 import { MANIFEST_NAME } from "../gilt/names.js";
 import { applyGiltScripts } from "../gilt/scripts.js";
 import type { ChainEnv, Wallet } from "../gilt/tx.js";
+import { protocolParamsToData } from "../cip113/data.js";
 import { fakeCore } from "./core.js";
 
 const key = (txHash: string, i: number) => `${txHash}#${i}`;
@@ -185,3 +186,47 @@ export function fakeDeployment(
     },
   };
 }
+
+/**
+ * Place the CIP-113 core state a certificate transaction reads into `chain`:
+ * the protocol-params UTxO (params NFT, `ProtocolParams` datum) and the
+ * registry node keyed by the deployment's `cip_policy`, pinning the Gilt
+ * issuance / transfer / third-party credentials (the shape `registerGiltParts`
+ * writes). Returns the deployment with `core.refs.protocolParams` set.
+ */
+export function withCoreState(chain: MockChain, d: GiltDeployment): GiltDeployment {
+  const c = d.core.core;
+  const protocolParams = chain.mint(
+    scriptAddressOf(c.paramsPolicy, 0),
+    { lovelace: 2_000_000n, [c.paramsPolicy + PROTOCOL_PARAMS_NAME]: 1n },
+    serializeData(
+      protocolParamsToData({
+        programmableLogicGlobalCred: { kind: "script", hash: c.programmableLogicGlobalHash },
+        issuanceLogicCred: { kind: "script", hash: c.issuanceLogicHash },
+        transferCred: { kind: "script", hash: c.transferHash },
+        thirdPartyCred: { kind: "script", hash: c.thirdPartyHash },
+        upgradeCred: { kind: "script", hash: c.upgradeMultisigHash },
+        pendingUpgradeCred: null,
+      }),
+    ),
+  );
+  const h = d.scripts.hashes;
+  chain.mint(
+    scriptAddressOf(c.registryNodeCs, 0),
+    { lovelace: 2_000_000n, [c.registryNodeCs + h.cipPolicy]: 1n },
+    serializeData(
+      registryNodeToData({
+        key: h.cipPolicy,
+        next: "ff".repeat(30),
+        mintingLogic: { kind: "script", hash: h.issuance },
+        transferLogic: { kind: "script", hash: h.transfer },
+        thirdPartyLogic: { kind: "script", hash: h.thirdParty },
+        unfrackingLogic: { kind: "key", hash: "" },
+        globalStateCs: "",
+      }),
+    ),
+  );
+  return { ...d, core: { ...d.core, refs: { ...d.core.refs, protocolParams } } };
+}
+
+const PROTOCOL_PARAMS_NAME = Buffer.from("ProtocolParams").toString("hex");

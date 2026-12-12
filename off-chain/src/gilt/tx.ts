@@ -6,7 +6,7 @@
 // Builders return unsigned transactions; signing and submission stay with the
 // caller (wallet, CLI or the e2e harness).
 
-import { scriptAddressOf } from "@contracts-library/meshjs";
+import { scriptAddressOf, scriptHashOf } from "@contracts-library/meshjs";
 import {
   type BuiltTx,
   customNetwork,
@@ -236,10 +236,59 @@ export async function readUtxo(env: ChainEnv, ref: { txHash: string; outputIndex
 
 // ------------------------------------------------------ script sources
 
-/** Scripts that may be published as reference scripts. */
-export type RefScriptKey = "auction" | "bid" | "vault" | "collateral" | "couponPolicy";
+/**
+ * Scripts that may be published as reference scripts: the Gilt validators by
+ * their `GiltScripts` key, plus the CIP-113 core scripts a certificate
+ * transaction runs (`plb`, `plg`, `coreTransfer`, `issuanceLogic`).
+ */
+export type RefScriptKey =
+  | "auction"
+  | "bid"
+  | "vault"
+  | "collateral"
+  | "couponPolicy"
+  | "issuance"
+  | "issuanceMint"
+  | "transfer"
+  | "plb"
+  | "plg"
+  | "coreTransfer"
+  | "issuanceLogic";
 
 export type RefScripts = Partial<Record<RefScriptKey, UTxO>>;
+
+/** Every key, in a publishing order that keeps each transaction small. */
+export const ALL_REF_SCRIPTS: RefScriptKey[] = [
+  "auction",
+  "bid",
+  "vault",
+  "collateral",
+  "couponPolicy",
+  "issuance",
+  "issuanceMint",
+  "transfer",
+  "plb",
+  "plg",
+  "coreTransfer",
+  "issuanceLogic",
+];
+
+/** The applied script behind a key. */
+export function scriptFor(d: GiltDeployment, key: RefScriptKey): PlutusScript {
+  const c = d.core.core;
+  switch (key) {
+    case "plb":
+      return c.programmableLogicBase;
+    case "plg":
+      return c.programmableLogicGlobal;
+    case "coreTransfer":
+      return c.transfer;
+    case "issuanceLogic":
+      return c.issuanceLogic;
+    default:
+      return d.scripts[key];
+  }
+}
 
 /** The script as a part takes it: the published reference when there is one, else inline. */
 export function scriptOf(
@@ -247,8 +296,8 @@ export function scriptOf(
   key: RefScriptKey,
 ): PlutusScript | { reference: UTxO; scriptHash: string; version: "V3" } {
   const ref = d.refScripts?.[key];
-  if (ref) return { reference: ref, scriptHash: d.scripts.hashes[key], version: "V3" };
-  return d.scripts[key];
+  if (ref) return { reference: ref, scriptHash: scriptHashOf(scriptFor(d, key)), version: "V3" };
+  return scriptFor(d, key);
 }
 
 /**
@@ -271,7 +320,7 @@ export async function publishRefScripts(
     const built = await buildTx(
       e,
       w,
-      [output({ label: "ref", address, value: [], scriptRef: d.scripts[key] })],
+      [output({ label: "ref", address, value: [], scriptRef: scriptFor(d, key) })],
       txs,
     );
     const o = built.outputs.find((x) => x.label === "ref");

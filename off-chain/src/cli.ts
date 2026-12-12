@@ -1,10 +1,213 @@
-import { hasBundledBlueprint, bundledBlueprint } from "./blueprint.js";
-import { loadEnv } from "./node.js";
+// Gilt command line: `npx tsx src/cli.ts <command> [args]` (run from
+// off-chain/). Every command mirrors one builder: it builds the transaction,
+// signs it with the MNEMONIC wallet, submits it and waits for it to land.
+// `--dry-run` builds and prints the size and hash without signing.
+//
+// Configuration comes from the environment (see src/node.ts `loadEnv`): the
+// shared ../.env for the connection (INDEXER_URL → local Yaci devnet, else
+// Demeter preprod with DEMETER_API_KEY) and the gitignored off-chain/.env for
+// MNEMONIC. Secrets are never printed. The deployment is read from
+// deploy/<network>.json (written by `deploy`).
+//
+// Bid salts made by `commit` are kept in off-chain/.gilt-bids.json
+// (gitignored) until `reveal`: they must not leave this machine before the
+// reveal.
 
-// Runnable entry point for `just dev` / `npm start`. Prints the bundled
-// blueprint and environment status, and degrades to guidance when either is
-// missing. The blueprint is bundled from ../blueprint/plutus.json before this
-// runs (the npm "pre" hooks call scripts/bundle-blueprint.mjs).
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+
+import { MeshWallet, SLOT_CONFIG_NETWORK, type UTxO, BlockfrostProvider } from "@meshsdk/core";
+
+import { bundledBlueprint, hasBundledBlueprint } from "./blueprint.js";
+import { chainTime, createProvider, loadEnv, waitForTx } from "./node.js";
+import {
+  type BuiltResult,
+  cancelAuction,
+  closeAuction,
+  commitBids,
+  createAuction,
+  type OneShot,
+  revealBids,
+  type TermsInput,
+} from "./gilt/auction.js";
+import type { GiltParams } from "./gilt/datum.js";
+import {
+  accountOf,
+  defaultDeploymentPath,
+  deployGilt,
+  devnetEnv,
+  type GiltDeployment,
+  type GiltNetwork,
+  type Account,
+  loadDeployment,
+  makeProvider,
+  saveDeployment,
+} from "./gilt/deploy.js";
+import { crank } from "./gilt/keeper.js";
+import {
+  claimCoupon,
+  fundWinner,
+  graduate,
+  recover,
+  redeemCoupons,
+  refundBid,
+  releaseCollateral,
+  repay,
+  settleUnrevealed,
+  sweepLeftover,
+  transferCert,
+  triggerDefault,
+} from "./gilt/loan.js";
+import { couponName } from "./gilt/names.js";
+import { ALL_REF_SCRIPTS, type ChainEnv, publishRefScripts } from "./gilt/tx.js";
+
+// ------------------------------------------------------------- context
+
+interface Ctx {
+  network: GiltNetwork;
+  env: ChainEnv;
+  wallet: Account & { mesh: MeshWallet };
+  deploymentPath: string;
+  submit(r: BuiltResult): Promise<string>;
+  dryRun: boolean;
+}
+
+async function context(dryRun: boolean): Promise<Ctx> {
+  const loaded = loadEnv();
+  if (!loaded.ok) throw new Error(`set these first (off-chain/.env or ../.env): ${loaded.missing.join(", ")}`);
+  const cfg = loaded.env;
+  let env: ChainEnv;
+  let mesh: MeshWallet;
+  let network: GiltNetwork;
+  let wait: (hash: string, address: string) => Promise<void>;
+  if (cfg.provider.kind === "yaci") {
+    network = "devnet";
+    const provider = makeProvider(cfg.provider.url, cfg.provider.adminUrl);
+    mesh = new MeshWallet({ networkId: 0, fetcher: provider, submitter: provider, key: { type: "mnemonic", words: cfg.mnemonic } });
+    await mesh.init();
+    env = await devnetEnv(provider);
+    wait = (hash, address) => waitForTx(provider, hash, address);
+  } else {
+    network = "preprod";
+    const provider = createProvider(cfg.provider) as BlockfrostProvider;
+    mesh = new MeshWallet({ networkId: 0, fetcher: provider, submitter: provider, key: { type: "mnemonic", words: cfg.mnemonic } });
+    await mesh.init();
+    env = { provider, slotConfig: SLOT_CONFIG_NETWORK.preprod, networkId: 0, now: () => chainTime(provider) };
+    wait = (hash, address) => waitForTx(provider, hash, address);
+  }
+  const account = await accountOf(mesh);
+  const wallet = { ...account, mesh };
+  return {
+    network,
+    env,
+    wallet,
+    deploymentPath: defaultDeploymentPath(network),
+    dryRun,
+    async submit(r) {
+      if (dryRun) {
+        console.log(`dry run: ${r.txHex.length / 2} bytes, tx ${r.txHash}`);
+        return r.txHash;
+      }
+      const hash = await mesh.submitTx(await mesh.signTx(r.txHex, true));
+      await wait(hash, account.address);
+      console.log(`submitted ${hash}`);
+      return hash;
+    },
+  };
+}
+
+function deployment(ctx: Ctx): GiltDeployment {
+  if (!existsSync(ctx.deploymentPath)) throw new Error(`no deployment at ${ctx.deploymentPath}: run \`just deploy ${ctx.network}\``);
+  return loadDeployment(ctx.deploymentPath);
+}
+
+// ---------------------------------------------------------------- args
+
+function outRef(s: string | undefined, what = "outref"): OneShot {
+  const m = /^([0-9a-fA-F]{64})#(\d+)$/.exec(s ?? "");
+  if (!m) throw new Error(`${what} must be <txHash>#<index>, got ${s ?? "nothing"}`);
+  return { txHash: m[1].toLowerCase(), outputIndex: Number(m[2]) };
+}
+
+function hex(s: string | undefined, bytes: number, what: string): string {
+  if (!s || !new RegExp(`^[0-9a-fA-F]{${bytes * 2}}$`).test(s)) throw new Error(`${what} must be ${bytes} bytes of hex`);
+  return s.toLowerCase();
+}
+
+function amount(s: string | undefined, what: string): bigint {
+  if (!s || !/^\d+$/.test(s)) throw new Error(`${what} must be a whole number of lovelace`);
+  return BigInt(s);
+}
+
+// ----------------------------------------------------------- bid salts
+
+const BIDS_FILE = ".gilt-bids.json";
+type SavedBid = { loanId: string; outRef: OneShot; rateBps: number; salt: string };
+
+function savedBids(): SavedBid[] {
+  return existsSync(BIDS_FILE) ? (JSON.parse(readFileSync(BIDS_FILE, "utf8")) as SavedBid[]) : [];
+}
+
+// ------------------------------------------------------------ deploy
+
+/** Protocol parameters for a fresh deployment (short windows suit the devnet demo). */
+function defaultParams(feeAddress: string): GiltParams {
+  return {
+    feeBps: 50,
+    feeAddress,
+    penaltyBps: 200,
+    tickBps: 25,
+    maxTicks: 80,
+    minCommitMs: 60_000,
+    minRevealMs: 60_000,
+    minFundingMs: 60_000,
+    minGraceMs: 60_000,
+    sweepDelayMs: 300_000,
+    paused: false,
+    attestor: null,
+    requireAttestation: false,
+  };
+}
+
+async function deploy(ctx: Ctx, network: string | undefined): Promise<void> {
+  if (network !== ctx.network) throw new Error(`the environment points at ${ctx.network}; deploy ${network ?? "?"} needs its connection`);
+  if (ctx.network !== "devnet") throw new Error("deployGilt drives the devnet core harness only (see task 9 report); preprod is not wired up");
+  if (ctx.dryRun) throw new Error("deploy has no dry run");
+  const env = ctx.env as ChainEnv & { provider: Parameters<typeof devnetEnv>[0] };
+  let d = await deployGilt({ network: "devnet", provider: env.provider, payer: ctx.wallet }, defaultParams(ctx.wallet.address));
+  console.log(`deployed: manifest ${d.manifestRef.input.txHash}#${d.manifestRef.input.outputIndex}`);
+  const pub = await publishRefScripts(d, ctx.wallet, ctx.env, ALL_REF_SCRIPTS);
+  for (const tx of pub.txs) await ctx.submit({ txHex: tx.tx, txHash: tx.txHash, built: tx });
+  d = { ...d, refScripts: pub.refScripts };
+  saveDeployment(d, ctx.deploymentPath);
+  console.log(`reference scripts published; saved ${ctx.deploymentPath}`);
+}
+
+// ------------------------------------------------------------ commands
+
+const USAGE = `usage: npx tsx src/cli.ts <command> [args] [--dry-run]
+
+  status
+  deploy <network>                      CIP-113 core, Settings, manifest, registration, reference scripts
+  create <terms.json>                   CreateAuction (key borrower); prints the loan id
+  cancel <loanId>                       CancelAuction (key borrower)
+  commit <loanId> <rateBps>             one sealed bid; the salt is kept in ${BIDS_FILE}
+  reveal <loanId>                       reveal every saved bid of the loan
+  close <loanId>                        Close
+  fund <bidTx#ix>                       Fund a winning bid (permissionless)
+  refund <bidTx#ix>                     Refund
+  settle <bidTx#ix>                     SettleUnrevealed
+  repay <loanId> <lovelace>             Repay into the vault (capped at due(N) on funded lots)
+  claim <certTx#ix>                     claim the next coupon (Advance)
+  redeem <loanId>                       burn this wallet's coupons of the loan for ADA
+  graduate <certTx#ix>                  Retire the final certificate for the principal coupon
+  default <loanId>                      TriggerDefault
+  recover <certTx#ix>                   Recover a collateral share after default
+  release <loanId>                      Release the collateral (key borrower)
+  sweep <loanId>                        SweepLeftover
+  transfer <certTx#ix> <toStakeKeyHash> move a certificate
+  crank                                 one keeper pass (close, fund, refund, settle, default)
+  demo <network>                        scripted happy path (Task 12)`;
 
 function printStatus(): void {
   if (!hasBundledBlueprint() || bundledBlueprint === null) {
@@ -22,10 +225,99 @@ function printStatus(): void {
   console.log(`Environment ready (${env.env.provider.kind}, ${env.env.network}).`);
 }
 
-const [command] = process.argv.slice(2);
-if (command === undefined || command === "status") {
-  printStatus();
-} else {
-  console.error(`Unknown command "${command}". Use: status`);
-  process.exit(1);
+async function run(argv: string[]): Promise<void> {
+  const dryRun = argv.includes("--dry-run");
+  const [command, ...args] = argv.filter((a) => a !== "--dry-run");
+  if (command === undefined || command === "status") return printStatus();
+  if (command === "help" || command === "--help") return void console.log(USAGE);
+  if (command === "demo") {
+    throw new Error("demo is not scripted yet (Task 12): run deploy, create, commit, reveal, close, crank, repay, claim, redeem, graduate, release");
+  }
+  const ctx = await context(dryRun);
+  if (command === "deploy") return deploy(ctx, args[0]);
+  const d = deployment(ctx);
+  const w = ctx.wallet;
+  const e = ctx.env;
+  const key = { kind: "key" as const };
+
+  switch (command) {
+    case "create": {
+      if (!args[0]) throw new Error("create <terms.json>");
+      const raw = JSON.parse(readFileSync(args[0], "utf8"), (_k, v) => (typeof v === "string" && /^\d+n$/.test(v) ? BigInt(v.slice(0, -1)) : v));
+      const terms: TermsInput = { ...raw, lot: BigInt(raw.lot), collateral: { ...raw.collateral, quantity: BigInt(raw.collateral.quantity) } };
+      const r = await createAuction(d, w, terms, key, e);
+      await ctx.submit(r);
+      console.log(`loan ${r.loanId}`);
+      return;
+    }
+    case "cancel":
+      return void (await ctx.submit(await cancelAuction(d, w, hex(args[0], 28, "loanId"), key, e)));
+    case "commit": {
+      const loanId = hex(args[0], 28, "loanId");
+      const rateBps = Number(args[1]);
+      if (!Number.isSafeInteger(rateBps)) throw new Error("commit <loanId> <rateBps>");
+      const salt = randomBytes(32).toString("hex");
+      const r = await commitBids(d, w, loanId, [{ rateBps, salt }], e);
+      await ctx.submit(r);
+      if (!ctx.dryRun) {
+        writeFileSync(BIDS_FILE, JSON.stringify([...savedBids(), { loanId, outRef: r.outRefs[0], rateBps, salt }], null, 2));
+        console.log(`bid ${r.outRefs[0].txHash}#${r.outRefs[0].outputIndex} (salt kept in ${BIDS_FILE})`);
+      }
+      return;
+    }
+    case "reveal": {
+      const loanId = hex(args[0], 28, "loanId");
+      const mine = savedBids().filter((b) => b.loanId === loanId);
+      if (mine.length === 0) throw new Error(`no saved bids for ${loanId} in ${BIDS_FILE}`);
+      return void (await ctx.submit(await revealBids(d, w, loanId, mine, e)));
+    }
+    case "close": {
+      const r = await closeAuction(d, w, hex(args[0], 28, "loanId"), e);
+      await ctx.submit(r);
+      console.log(`clearing ${JSON.stringify(r.clearing)}`);
+      return;
+    }
+    case "fund":
+      return void (await ctx.submit(await fundWinner(d, w, outRef(args[0], "bid"), e)));
+    case "refund":
+      return void (await ctx.submit(await refundBid(d, w, outRef(args[0], "bid"), e)));
+    case "settle":
+      return void (await ctx.submit(await settleUnrevealed(d, w, outRef(args[0], "bid"), e)));
+    case "repay":
+      return void (await ctx.submit(await repay(d, w, hex(args[0], 28, "loanId"), amount(args[1], "lovelace"), undefined, e)));
+    case "claim":
+      return void (await ctx.submit(await claimCoupon(d, w, outRef(args[0], "certificate"), e)));
+    case "redeem": {
+      const loanId = hex(args[0], 28, "loanId");
+      const prefix = d.scripts.hashes.couponPolicy + couponName(loanId, 0n).slice(0, 32);
+      const coupons = (await w.wallet.getUtxos()).filter((u: UTxO) => u.output.amount.some((a) => a.unit.startsWith(prefix)));
+      return void (await ctx.submit(await redeemCoupons(d, w, loanId, coupons, e)));
+    }
+    case "graduate":
+      return void (await ctx.submit(await graduate(d, w, outRef(args[0], "certificate"), e)));
+    case "default":
+      return void (await ctx.submit(await triggerDefault(d, w, hex(args[0], 28, "loanId"), e)));
+    case "recover":
+      return void (await ctx.submit(await recover(d, w, outRef(args[0], "certificate"), e)));
+    case "release":
+      return void (await ctx.submit(await releaseCollateral(d, w, hex(args[0], 28, "loanId"), key, e)));
+    case "sweep":
+      return void (await ctx.submit(await sweepLeftover(d, w, hex(args[0], 28, "loanId"), e)));
+    case "transfer":
+      return void (await ctx.submit(await transferCert(d, w, outRef(args[0], "certificate"), hex(args[1], 28, "toStakeKeyHash"), e)));
+    case "crank": {
+      const r = await crank(d, w, e, ctx.dryRun ? {} : { submit: (x) => ctx.submit(x) });
+      const { txs: _txs, ...summary } = r;
+      console.log(JSON.stringify(summary, null, 2));
+      if (r.errors.length > 0) process.exitCode = 1;
+      return;
+    }
+    default:
+      throw new Error(`unknown command "${command}"\n${USAGE}`);
+  }
 }
+
+run(process.argv.slice(2)).catch((err: unknown) => {
+  console.error(err instanceof Error ? err.message : String(err));
+  process.exit(1);
+});

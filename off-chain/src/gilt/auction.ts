@@ -564,6 +564,9 @@ export async function revealBids(
 
 // ---------------------------------------------------------------- Close
 
+/** Head-room above the worst-case min-ADA of the vault and collateral UTxOs. */
+const STATE_MARGIN_LOVELACE = 100_000n;
+
 export async function closeAuction(
   d: GiltDeployment,
   w: Wallet,
@@ -593,6 +596,32 @@ export async function closeAuction(
       coupon: coupon(t.lot, clearing.rateBps, BigInt(t.intervalMs)),
       loanStart: t.revealDeadline + t.fundingWindowMs,
     };
+    // The vault and collateral UTxOs keep their lovelace for life (every
+    // continuation is exact), while their datums grow (`paid`, `Defaulted
+    // { live, defaulted_at }`): fund them at Close for the largest datum.
+    const vaultAddr = scriptAddress(h.vault, e.networkId);
+    const collAddr = scriptAddress(h.collateral, e.networkId);
+    const vaultValue = { [h.auction + vaultName(loanId)]: 1n };
+    const collValue = {
+      [h.auction + collateralName(loanId)]: 1n,
+      [unitOf(t.collateral.policy, t.collateral.name)]: t.collateral.quantity,
+    };
+    const params = await protocolParams(e);
+    const BIG = 2n ** 63n;
+    const vaultLovelace =
+      minCoin(output({ address: vaultAddr, value: vaultValue, datum: inline(vaultDatumToData({ loanId, paid: BIG })) }), params) +
+      STATE_MARGIN_LOVELACE;
+    const collLovelace =
+      minCoin(
+        output({
+          address: collAddr,
+          value: collValue,
+          datum: inline(
+            collateralDatumToData({ loanId, phase: { kind: "Defaulted", live: 0xffff_ffff, defaultedAt: Number.MAX_SAFE_INTEGER } }),
+          ),
+        }),
+        params,
+      ) + STATE_MARGIN_LOVELACE;
     effect = [
       loanState(d, auction, datum, settled),
       mint.plutus({
@@ -602,17 +631,14 @@ export async function closeAuction(
       }),
       output({
         label: "vault",
-        address: scriptAddress(h.vault, e.networkId),
-        value: { [h.auction + vaultName(loanId)]: 1n },
+        address: vaultAddr,
+        value: { ...vaultValue, lovelace: vaultLovelace },
         datum: inline(vaultDatumToData({ loanId, paid: 0n })),
       }),
       output({
         label: "collateral",
-        address: scriptAddress(h.collateral, e.networkId),
-        value: {
-          [h.auction + collateralName(loanId)]: 1n,
-          [unitOf(t.collateral.policy, t.collateral.name)]: t.collateral.quantity,
-        },
+        address: collAddr,
+        value: { ...collValue, lovelace: collLovelace },
         datum: inline(collateralDatumToData({ loanId, phase: { kind: "Locked", funded: 0 } })),
       }),
     ];
