@@ -7,6 +7,7 @@ import Landing from "../routes/Landing";
 // chunk, so `/` ships none of it.
 const AppLayout = lazy(() => import("./AppLayout"));
 const Empty = lazy(() => import("../routes/Empty"));
+const AuctionPage = lazy(() => import("../routes/auction/AuctionPage"));
 const DevStage = import.meta.env.DEV ? lazy(() => import("../routes/DevStage")) : null;
 
 const Page = ({ title }: { title: string }) => <Empty title={title} />;
@@ -20,7 +21,7 @@ export function App({ env }: { env?: AppEnv }) {
         {DevStage && <Route path="/dev/stage" element={<DevStage />} />}
         <Route element={<AppLayout env={env} />}>
           <Route path="/auctions" element={<Page title="Auctions" />} />
-          <Route path="/auction/:loanId" element={<LoanPage />} />
+          <Route path="/auction/:loanId" element={<AuctionPage />} />
           <Route path="/borrow" element={<Page title="Borrow" />} />
           <Route path="/loan/:loanId" element={<LoanPage />} />
           <Route path="/portfolio" element={<Page title="Portfolio" />} />
