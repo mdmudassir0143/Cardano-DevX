@@ -8,12 +8,13 @@ export interface Cip30Api {
   getNetworkId(): Promise<number>;
   getBalance(): Promise<string>;
   getRewardAddresses?(): Promise<string[]>;
+  getChangeAddress?(): Promise<string>;
 }
 
 export type WalletState =
   | { status: "disconnected"; error?: string }
   | { status: "connecting" }
-  | { status: "connected"; name: string; networkId: number; api?: Cip30Api; balanceHex?: string; rewardAddress?: string };
+  | { status: "connected"; name: string; networkId: number; api?: Cip30Api; balanceHex?: string; rewardAddress?: string; changeAddress?: string };
 
 export type WalletValue = WalletState & { connect: (name: string) => Promise<void>; disconnect: () => void };
 
@@ -48,8 +49,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     setState({ status: "connecting" });
     try {
       const api = await injected.enable();
-      const [networkId, balanceHex, rewards] = await Promise.all([api.getNetworkId(), api.getBalance(), api.getRewardAddresses?.() ?? Promise.resolve([])]);
-      setState({ status: "connected", name: id, networkId, api, balanceHex, ...(rewards[0] ? { rewardAddress: rewards[0] } : {}) });
+      const [networkId, balanceHex, rewards, change] = await Promise.all([api.getNetworkId(), api.getBalance(), api.getRewardAddresses?.() ?? Promise.resolve([]), api.getChangeAddress?.().catch(() => undefined) ?? Promise.resolve(undefined)]);
+      setState({ status: "connected", name: id, networkId, api, balanceHex, ...(rewards[0] ? { rewardAddress: rewards[0] } : {}), ...(change ? { changeAddress: change } : {}) });
     } catch (e) {
       setState({ status: "disconnected", error: e instanceof Error && /declin|reject|refus/i.test(e.message) ? "You declined the connection. Connect again to continue." : "The wallet did not connect. Unlock it and try again." });
     }

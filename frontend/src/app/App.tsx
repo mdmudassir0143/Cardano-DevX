@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Route, Routes, useParams } from "react-router-dom";
+import { Route, Routes } from "react-router-dom";
 import type { AppEnv } from "../lib/env";
 import Landing from "../routes/Landing";
 
@@ -9,10 +9,11 @@ const AppLayout = lazy(() => import("./AppLayout"));
 const Empty = lazy(() => import("../routes/Empty"));
 const AuctionPage = lazy(() => import("../routes/auction/AuctionPage"));
 const BorrowPage = lazy(() => import("../routes/borrow/BorrowPage"));
+const LoanPage = lazy(() => import("../routes/loan/LoanPage"));
+const PortfolioPage = lazy(() => import("../routes/portfolio/PortfolioPage"));
 const DevStage = import.meta.env.DEV ? lazy(() => import("../routes/DevStage")) : null;
 
 const Page = ({ title }: { title: string }) => <Empty title={title} />;
-const LoanPage = () => <Page title={`Loan ${useParams().loanId?.slice(0, 8) ?? ""}`} />;
 
 export function App({ env }: { env?: AppEnv }) {
   return (
@@ -25,7 +26,7 @@ export function App({ env }: { env?: AppEnv }) {
           <Route path="/auction/:loanId" element={<AuctionPage />} />
           <Route path="/borrow" element={<BorrowPage />} />
           <Route path="/loan/:loanId" element={<LoanPage />} />
-          <Route path="/portfolio" element={<Page title="Portfolio" />} />
+          <Route path="/portfolio" element={<PortfolioPage />} />
           <Route path="*" element={<Page title="Page not found" />} />
         </Route>
       </Routes>

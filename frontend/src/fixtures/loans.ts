@@ -115,7 +115,10 @@ function buildLoan(s: Spec, index: number): FixtureLoan {
   if (s.collateral) {
     const cphase: CollateralDatum["phase"] =
       s.collateral === "Locked" ? { kind: "Locked", funded } : s.collateral === "Defaulted" ? { kind: "Defaulted", live: funded, defaultedAt: TIP_TIME - 3 * DAY } : { kind: "Released" };
-    collateral = { utxo: utxo(`collateral-${s.name}`, ADDR("collateral-script"), 3_000_000n), datum: { loanId, phase: cphase } };
+    const cu = utxo(`collateral-${s.name}`, ADDR("collateral-script"), 3_000_000n);
+    // The state UTxO holds the collateral asset until it is released.
+    if (s.collateral !== "Released") cu.output.amount.push({ unit: COLLATERAL_POLICY + terms.collateral.name, quantity: terms.collateral.quantity.toString() });
+    collateral = { utxo: cu, datum: { loanId, phase: cphase } };
   }
 
   // Sealed bids keep their commitment only; a rate shows once the bidder revealed it.

@@ -85,3 +85,35 @@ export function inspectAddress(address: string): AddressInfo | null {
     network: (header & 15) === 0 ? 0 : 1,
   };
 }
+
+/** The 28-byte key hash of a stake (reward) address, in bech32 or raw hex, or null when it is not a stake address with a key credential. */
+export function stakeKeyHash(address: string): { hash: string; network: 0 | 1 } | null {
+  // CIP-30 wallets return reward addresses as raw hex; people paste bech32.
+  const hex = address.trim();
+  const d = /^[0-9a-fA-F]{58}$/.test(hex) ? { bytes: hex.match(/../g)!.map((h) => parseInt(h, 16)) } : bech32Decode(address);
+  if (!d || d.bytes.length !== 29) return null;
+  const header = d.bytes[0]!;
+  if (header >> 4 !== 0xe) return null;
+  return {
+    hash: d.bytes
+      .slice(1)
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join(""),
+    network: (header & 15) === 0 ? 0 : 1,
+  };
+}
+
+/** The payment key hash and bech32 form of a CIP-30 hex address (`getChangeAddress`), or null. */
+export function walletAddress(hex: string): { paymentHash: string; paymentIsScript: boolean; bech32: string; network: 0 | 1 } | null {
+  if (!/^[0-9a-fA-F]{58,114}$/.test(hex.trim())) return null;
+  const bytes = hex.trim().match(/../g)!.map((h) => parseInt(h, 16));
+  const header = bytes[0]!;
+  if (header >> 4 > 7) return null;
+  const network = (header & 15) === 0 ? 0 : 1;
+  return {
+    paymentHash: bytes.slice(1, 29).map((b) => b.toString(16).padStart(2, "0")).join(""),
+    paymentIsScript: ((header >> 4) & 1) === 1,
+    bech32: bech32Encode(network === 0 ? "addr_test" : "addr", bytes),
+    network,
+  };
+}

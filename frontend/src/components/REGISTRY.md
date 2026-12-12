@@ -37,3 +37,16 @@ registry network access. Registries are declared in `frontend/components.json`:
 | `ui/transition-panel.tsx` | https://motion-primitives.com/c/transition-panel.json | 2026-12-12 | The three borrow steps | type-only imports |
 | `watermelon/floating-input.tsx` | https://registry.watermelon.sh/r/floating-input-base.json | 2026-12-12 | Every borrow field | controlled value, hint and error text with aria links, unit suffix, palette colours, 6 px radius |
 | `charts/gantt/*` (`@bklit/gantt-chart`, with `x-axis-hover`, `date-ranges`, `use-category-slots`, `weekends`, `deadline`, `legend/legend-context`) | https://ui.bklit.com/r/gantt-chart.json | 2026-12-12 | Coupon schedule beside the table | scales `quarter` (120 days) and `year` (400 days) added for multi-month schedules; the legend and tooltip-only dependencies that need `@base-ui/react` were not pulled |
+
+## Loan page and portfolio additions (F6)
+
+| Component | Source | Pulled | Used for | Local changes |
+|---|---|---|---|---|
+| `charts/composed-chart.tsx` with `series-bar`, `line`, `area`, `x-axis`, `y-axis`, `reference-area` and their deps | https://ui.bklit.com/r/composed-chart.json, reference-area.json | 2026-12-12 | Paid against due (hatched bars, step line, grace bands) | none; the CLI overwrote `x-axis-hover.ts` and `date-ranges.ts`, which were restored from F4/F5 |
+| `charts/ring-chart.tsx`, `ring.tsx`, `ring-center.tsx` | https://ui.bklit.com/r/ring-chart.json | 2026-12-12 | Portfolio exposure by loan | none |
+| Bklit waterfall | Not a separate item: `charts/waterfall.ts` plus `Bar baseKey/colorKey` in `bar-chart` | 2026-12-12 | Repayment breakdown | fills are the engraved hatch patterns (`routes/loan/Hatch.tsx`) |
+| `watermelon/continuous-tabs.tsx` | https://registry.watermelon.sh/r/continuous-tabs-base.json | 2026-12-12 | Repay, Coupons, Collateral, Certificates tabs | controlled, tablist/tab roles with arrow keys, palette colours |
+| `kokonutui/hold-button.tsx` (v2.0.0) | https://kokonutui.com/r/hold-button.json | 2026-12-12 | Release and Trigger default confirmation | variants replaced by `ink` and `oxblood`, palette colours, `hasPointerCapture?.` guard for jsdom |
+| `shimmering-text.tsx`, `@base-ui/react` | dependencies of the Bklit chart loading label and legend | 2026-12-12 | none directly | none |
+
+Kokonut `slide-to-confirm` was pulled and removed: hold-to-confirm covers both irreversible actions.
