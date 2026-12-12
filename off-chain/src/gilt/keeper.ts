@@ -114,7 +114,10 @@ export async function crank(d: GiltDeployment, w: Wallet, env?: ChainEnv, opts: 
   }
 
   const now = await e.now();
-  for (const a of auctions) {
+  const errText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+  /** Everything due for one loan. Throws only on an unexpected read; the pass then moves on. */
+  const crankLoan = async (a: AuctionDatum): Promise<void> => {
     const t = a.terms;
     const p = a.phase;
     const bids = bidsByLoan.get(a.loanId) ?? [];
@@ -123,7 +126,7 @@ export async function crank(d: GiltDeployment, w: Wallet, env?: ChainEnv, opts: 
       if (now > t.revealDeadline && (await attempt(`close ${a.loanId}`, () => closeAuction(d, w, a.loanId, e)))) {
         out.closed.push(a.loanId);
       }
-      continue;
+      return;
     }
 
     const toFund: OneShot[] = [];
@@ -150,28 +153,39 @@ export async function crank(d: GiltDeployment, w: Wallet, env?: ChainEnv, opts: 
       }
     }
 
-    if (p.kind !== "Settled") continue;
-    let coll;
-    try {
-      coll = await readCollateral(d, e, a.loanId);
-    } catch (err) {
-      out.errors.push(`read collateral ${a.loanId}: ${err instanceof Error ? err.message : String(err)}`);
-      continue;
-    }
-    if (coll.datum.phase.kind !== "Locked") continue;
+    if (p.kind !== "Settled") return;
+    const coll = await readCollateral(d, e, a.loanId);
+    if (coll.datum.phase.kind !== "Locked") return;
 
     if (toFund.length > 0) {
-      // One batch per loan per pass: every Fund spends the Collateral UTxO.
+      // Every Fund spends the Collateral UTxO, so the funding of one loan is
+      // sequential. Try one batch; if it fails to build or submit (too big,
+      // over budget, one bad bid), fund the same bids one by one, so a bad
+      // batch never blocks the winners. Each single failure is its own error.
       const batch = toFund.slice(0, opts.fundBatch ?? MAX_FUND_BATCH);
-      if (await attempt(`fund ${batch.map(refKey).join(",")}`, () => fundWinners(d, w, batch, e))) {
-        out.funded.push(...batch.map(refKey));
+      if (batch.length > 1) {
+        if (await attempt(`fund batch ${batch.map(refKey).join(",")}`, () => fundWinners(d, w, batch, e))) {
+          out.funded.push(...batch.map(refKey));
+          return;
+        }
       }
-      continue;
+      for (const ref of batch) {
+        if (await attempt(`fund ${refKey(ref)}`, () => fundWinners(d, w, [ref], e))) out.funded.push(refKey(ref));
+      }
+      return;
     }
 
     const vault = await readVault(d, e, a.loanId);
     if (overdueStep(a, p, coll.datum.phase.funded, vault.datum.paid, now) !== null) {
       if (await attempt(`default ${a.loanId}`, () => triggerDefault(d, w, a.loanId, e))) out.defaulted.push(a.loanId);
+    }
+  };
+
+  for (const a of auctions) {
+    try {
+      await crankLoan(a);
+    } catch (err) {
+      out.errors.push(`loan ${a.loanId}: ${errText(err)}`);
     }
   }
   return out;

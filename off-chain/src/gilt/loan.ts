@@ -216,6 +216,15 @@ export async function readCert(d: GiltDeployment, e: ChainEnv, ref: OneShot): Pr
   };
 }
 
+/** Refuse a certificate action by a wallet that is not the certificate's holder (it must sign). */
+function requireHolder(cert: CertRead, w: Wallet): void {
+  if (cert.holder.kind !== "key" || cert.holder.hash.toLowerCase() !== w.keyHash.toLowerCase()) {
+    throw new Error(
+      `certificate ${refKey(cert.utxo.input)} is held by ${cert.holder.kind}:${cert.holder.hash}, not by this wallet (${w.keyHash})`,
+    );
+  }
+}
+
 /** The PLB certificate address staked to `owner`. */
 export function certAddress(d: GiltDeployment, owner: Credential, networkId: 0 | 1): string {
   return scriptAddressOf(d.core.core.programmableLogicBaseCred.hash, networkId, {
@@ -539,12 +548,11 @@ export async function repay(
     readCollateral(d, e, loanId),
   ]);
   const st = settledOf(a);
-  const funded =
-    coll.datum.phase.kind === "Locked"
-      ? coll.datum.phase.funded
-      : coll.datum.phase.kind === "Defaulted"
-        ? coll.datum.phase.live
-        : st.accepted;
+  // Released: the borrower already repaid due(N) and took the collateral
+  // back; the loan is closed. Defaulted: Repay is a donation to the vault,
+  // capped as if every live certificate were still owed.
+  if (coll.datum.phase.kind === "Released") throw new Error(`loan ${loanId} is closed (collateral Released): nothing to repay`);
+  const funded = coll.datum.phase.kind === "Locked" ? coll.datum.phase.funded : coll.datum.phase.live;
   const cap = due(a.terms.periods, a.terms.periods, funded, st.coupon, a.terms.lot);
   const paid = vault.datum.paid + lovelace;
   if (paid > cap) {
@@ -582,6 +590,7 @@ export async function repay(
 export async function claimCoupon(d: GiltDeployment, w: Wallet, certRef: OneShot, env?: ChainEnv): Promise<BuiltResult> {
   const e = chainEnv(env);
   const cert = await readCert(d, e, certRef);
+  requireHolder(cert, w);
   const loanId = cert.datum.loanId;
   const [{ utxo: auction, datum: a }, coll, node] = await Promise.all([
     readAuction(d, e, loanId),
@@ -699,6 +708,7 @@ export async function redeemCouponsParts(
 export async function graduate(d: GiltDeployment, w: Wallet, certRef: OneShot, env?: ChainEnv): Promise<BuiltResult> {
   const e = chainEnv(env);
   const cert = await readCert(d, e, certRef);
+  requireHolder(cert, w);
   const loanId = cert.datum.loanId;
   const [{ utxo: auction, datum: a }, coll, vault, node] = await Promise.all([
     readAuction(d, e, loanId),
@@ -808,6 +818,7 @@ export async function recoverParts(
 ): Promise<RecoverPlan> {
   const e = chainEnv(env);
   const cert = await readCert(d, e, certRef);
+  requireHolder(cert, w);
   const loanId = cert.datum.loanId;
   const [{ utxo: auction, datum: a }, coll, node] = await Promise.all([
     readAuction(d, e, loanId),
@@ -986,6 +997,7 @@ export async function transferCert(
   const e = chainEnv(env);
   if (!/^[0-9a-fA-F]{56}$/.test(toStakeHash)) throw new Error("toStakeHash must be a 28-byte key hash");
   const cert = await readCert(d, e, certRef);
+  requireHolder(cert, w);
   if (cert.datum.commit !== null && cert.holder.hash.toLowerCase() !== toStakeHash.toLowerCase()) {
     throw new Error("the certificate commits a payout credential: revoke it before changing owner");
   }

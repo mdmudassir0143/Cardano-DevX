@@ -110,7 +110,15 @@ export interface DeployOptions {
   adapters?: Partial<AdapterConfig>;
   /** Where to save the deployment (default: <repo>/deploy/<network>.json). */
   path?: string;
+  /**
+   * Called after each on-chain stage with everything created so far, so a
+   * caller can persist it: a failure half-way then leaves a record of the
+   * core, Settings and manifest UTxOs it already made.
+   */
+  onStage?: (stage: DeployStage, progress: Record<string, unknown>) => void;
 }
+
+export type DeployStage = "core" | "settings" | "manifest" | "stakes" | "registered";
 
 export interface GiltDeployment {
   network: GiltNetwork;
@@ -297,6 +305,12 @@ export async function deployGilt(
   // 1. CIP-113 core.
   const { funding: _funding, refs, ...rest } = await deployCore(ctx.provider, ctx.payer);
   const core: CoreDeployment = { ...rest, refs };
+  const progress: Record<string, unknown> = { network: ctx.network, core: { config: core.config, refs: core.refs }, issuer, adapters };
+  const stage = (name: DeployStage, more: Record<string, unknown> = {}) => {
+    Object.assign(progress, more);
+    options.onStage?.(name, progress);
+  };
+  stage("core");
   const collateral = await collateralOf(ctx.payer);
 
   // 2. Settings.
@@ -315,6 +329,7 @@ export async function deployGilt(
     }),
   );
   const settingsRef = await outputAt(ctx.provider, settingsTx, settingsScriptAddress(settingsScript, networkId));
+  stage("settings", { settings, settingsPolicy, settingsRef });
 
   // 3. Manifest.
   const manifestSeed = await freshUtxo(ctx.payer, collateral);
@@ -328,6 +343,7 @@ export async function deployGilt(
     manifestTx,
     scriptAddressOf(scripts.manifestHoldHash, networkId),
   );
+  stage("manifest", { manifestSeed: manifestSeed.input, manifestRef, hashes: scripts.hashes });
 
   // 4. Stake credentials (legacy registration: no publish redeemer needed).
   const stakes = [scripts.hashes.issuance, scripts.hashes.transfer, scripts.hashes.thirdParty];
@@ -338,6 +354,7 @@ export async function deployGilt(
     );
   }
   for (const hash of stakes) await registerStakeCredential(ctx.provider, ctx.payer, hash);
+  stage("stakes", { stakes });
 
   // 5. Register against the origin node, then verify.
   await submit(
@@ -346,6 +363,7 @@ export async function deployGilt(
   );
   const nodes = await ctx.provider.fetchAddressUTxOs(nodeAddress(core));
   assertRegistration(scripts, core.core.registryNodeCs, nodes, manifestRef);
+  stage("registered");
 
   const deployment: GiltDeployment = {
     network: ctx.network,

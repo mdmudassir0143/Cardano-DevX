@@ -13,8 +13,10 @@
 // (gitignored) until `reveal`: they must not leave this machine before the
 // reveal.
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { MeshWallet, SLOT_CONFIG_NETWORK, type UTxO, BlockfrostProvider } from "@meshsdk/core";
 
@@ -141,12 +143,23 @@ function amount(s: string | undefined, what: string): bigint {
 
 // ----------------------------------------------------------- bid salts
 
-const BIDS_FILE = ".gilt-bids.json";
+/** off-chain/.gilt-bids.json, whatever the working directory (src/ and dist/ sit at the same depth). */
+const BIDS_FILE = fileURLToPath(new URL("../.gilt-bids.json", import.meta.url));
 type SavedBid = { loanId: string; outRef: OneShot; rateBps: number; salt: string };
 
 function savedBids(): SavedBid[] {
   return existsSync(BIDS_FILE) ? (JSON.parse(readFileSync(BIDS_FILE, "utf8")) as SavedBid[]) : [];
 }
+
+/** Write `path` atomically: a temp file in the same directory, then rename. */
+function writeAtomic(path: string, text: string): void {
+  mkdirSync(dirname(path), { recursive: true });
+  const tmp = `${path}.${process.pid}.tmp`;
+  writeFileSync(tmp, text, { mode: 0o600 });
+  renameSync(tmp, path);
+}
+
+const json = (v: unknown) => JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? x.toString() : x), 2) + "\n";
 
 // ------------------------------------------------------------ deploy
 
@@ -174,12 +187,26 @@ async function deploy(ctx: Ctx, network: string | undefined): Promise<void> {
   if (ctx.network !== "devnet") throw new Error("deployGilt drives the devnet core harness only (see task 9 report); preprod is not wired up");
   if (ctx.dryRun) throw new Error("deploy has no dry run");
   const env = ctx.env as ChainEnv & { provider: Parameters<typeof devnetEnv>[0] };
-  let d = await deployGilt({ network: "devnet", provider: env.provider, payer: ctx.wallet }, defaultParams(ctx.wallet.address));
+  // Each stage is recorded in <deployment>.partial.json as it lands, so a
+  // failure half-way leaves the UTxOs it made on record.
+  const partial = ctx.deploymentPath.replace(/\.json$/, ".partial.json");
+  let d = await deployGilt({ network: "devnet", provider: env.provider, payer: ctx.wallet }, defaultParams(ctx.wallet.address), {
+    path: ctx.deploymentPath,
+    onStage: (stage, progress) => {
+      writeAtomic(partial, json({ stage, ...progress }));
+      console.log(`deploy: ${stage} done`);
+    },
+  });
+  rmSync(partial, { force: true });
   console.log(`deployed: manifest ${d.manifestRef.input.txHash}#${d.manifestRef.input.outputIndex}`);
+  // deployGilt saved the deployment; save again after every reference script.
   const pub = await publishRefScripts(d, ctx.wallet, ctx.env, ALL_REF_SCRIPTS);
-  for (const tx of pub.txs) await ctx.submit({ txHex: tx.tx, txHash: tx.txHash, built: tx });
-  d = { ...d, refScripts: pub.refScripts };
-  saveDeployment(d, ctx.deploymentPath);
+  for (const [i, tx] of pub.txs.entries()) {
+    await ctx.submit({ txHex: tx.tx, txHash: tx.txHash, built: tx });
+    const key = ALL_REF_SCRIPTS[i];
+    d = { ...d, refScripts: { ...d.refScripts, [key]: pub.refScripts[key] } };
+    saveDeployment(d, ctx.deploymentPath);
+  }
   console.log(`reference scripts published; saved ${ctx.deploymentPath}`);
 }
 
@@ -258,11 +285,11 @@ async function run(argv: string[]): Promise<void> {
       if (!Number.isSafeInteger(rateBps)) throw new Error("commit <loanId> <rateBps>");
       const salt = randomBytes(32).toString("hex");
       const r = await commitBids(d, w, loanId, [{ rateBps, salt }], e);
+      // Keep the salt (and the outref, known from the build) before the bid
+      // can land: a crash after submit must not lose what the reveal needs.
+      if (!ctx.dryRun) writeAtomic(BIDS_FILE, json([...savedBids(), { loanId, outRef: r.outRefs[0], rateBps, salt }]));
       await ctx.submit(r);
-      if (!ctx.dryRun) {
-        writeFileSync(BIDS_FILE, JSON.stringify([...savedBids(), { loanId, outRef: r.outRefs[0], rateBps, salt }], null, 2));
-        console.log(`bid ${r.outRefs[0].txHash}#${r.outRefs[0].outputIndex} (salt kept in ${BIDS_FILE})`);
-      }
+      if (!ctx.dryRun) console.log(`bid ${r.outRefs[0].txHash}#${r.outRefs[0].outputIndex} (salt kept in ${BIDS_FILE})`);
       return;
     }
     case "reveal": {

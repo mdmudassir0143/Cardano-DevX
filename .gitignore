@@ -14,7 +14,7 @@ node_modules/
 # connection seam and is committed.
 off-chain/.env
 # Sealed-bid salts kept by the CLI until the reveal.
-off-chain/.gilt-bids.json
+off-chain/.gilt-bids.json*
 
 # IDE
 .idea/
@@ -32,3 +32,5 @@ on-chain/plutus.json
 
 # Local devnet deployments (preprod is committed)
 deploy/devnet.json
+# Progress of an interrupted deploy (any network).
+deploy/*.partial.json

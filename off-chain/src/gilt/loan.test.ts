@@ -11,7 +11,7 @@ import { applyCborEncoding, type BuiltOutput, output, type PartEntry, resolveScr
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { envFor, fakeDeployment, fundedWallet, MockChain, type Clock, withCoreState } from "../test-support/chain.js";
-import { closeAuction, commitBids, createAuction, type OneShot, revealBids, type TermsInput } from "./auction.js";
+import { cancelAuction, closeAuction, commitBids, createAuction, type OneShot, revealBids, type TermsInput } from "./auction.js";
 import {
   certificateDatumToData,
   parseAuctionDatum,
@@ -423,6 +423,22 @@ describe("loan builders (offline, validators and CIP-113 core evaluated)", () =>
     expect(pay[0].value.lovelace).toBeGreaterThanOrEqual(lovelaceOf(vIn));
   });
 
+  it("refuses a repay once the collateral is Released, and certificate actions by a non-holder", async () => {
+    const loan = await settled(w);
+    const { c1 } = await funded(w, loan);
+    w.clock.now = LOAN_START + DAY + 1_000;
+    await expect(claimCoupon(w.d, w.l2, c1.input, w.env)).rejects.toThrow(/held by key:1111.*not by this wallet/);
+    await expect(recover(w.d, w.l2, c1.input, w.env)).rejects.toThrow(/not by this wallet/);
+    await expect(transferCert(w.d, w.l2, c1.input, "99".repeat(28), w.env)).rejects.toThrow(/not by this wallet/);
+    const a = parseAuctionDatum(w.chain.at(scriptAddressOf(w.d.scripts.hashes.auction, 0))[0].output.plutusData!);
+    if (a.phase.kind !== "Settled") throw new Error("not settled");
+    const rp = await repay(w.d, w.borrower, loan.loanId, due(2, 2, 2, a.phase.coupon, LOT), undefined, w.env);
+    w.chain.apply(rp.built);
+    const rel = await releaseCollateral(w.d, w.borrower, loan.loanId, { kind: "key" }, w.env);
+    w.chain.apply(rel.built);
+    await expect(repay(w.d, w.borrower, loan.loanId, 1n, undefined, w.env)).rejects.toThrow(/closed \(collateral Released\)/);
+  });
+
   it("transferCert moves the certificate to a new stake, datum byte-for-byte", async () => {
     const loan = await settled(w);
     const { c1 } = await funded(w, loan);
@@ -482,6 +498,112 @@ describe("keeper crank", () => {
     expect(r.defaulted).toEqual([loan.loanId]);
     const again = await crank(w.d, w.keeper, w.env, { submit: submitTo(w) });
     expect(again.defaulted).toEqual([]);
+  });
+
+  it("refunds every bid of a Cancelled loan, Sealed included, in full", async () => {
+    const c = await createAuction(w.d, w.borrower, terms(), { kind: "key" }, w.env);
+    w.chain.apply(c.built);
+    w.clock.now = T0 + 10_000;
+    const b1 = await commitBids(w.d, w.l1, c.loanId, [{ rateBps: 500, salt: salt(1) }], w.env);
+    w.chain.apply(b1.built);
+    const b2 = await commitBids(w.d, w.l2, c.loanId, [{ rateBps: 800, salt: salt(2) }], w.env);
+    w.chain.apply(b2.built);
+    const x = await cancelAuction(w.d, w.borrower, c.loanId, { kind: "key" }, w.env);
+    w.chain.apply(x.built);
+    const r = await crank(w.d, w.keeper, w.env, { submit: submitTo(w) });
+    expect(r.refunded.sort()).toEqual([key(b1.outRefs[0]), key(b2.outRefs[0])].sort());
+    expect(r.settled).toEqual([]);
+    expect(r.errors).toEqual([]);
+    for (const [wal, ref] of [[w.l1, b1.outRefs[0]], [w.l2, b2.outRefs[0]]] as const) {
+      const paid = w.chain.at(wal.address).filter((u) => u.output.plutusData === tagOf(ref));
+      expect(paid.reduce((s, u) => s + lovelaceOf(u), 0n)).toBeGreaterThanOrEqual(LOT);
+    }
+  });
+
+  it("on a Failed loan refunds the Revealed bid and settles the Sealed one with the penalty", async () => {
+    // min fill 2: one revealed lot fails the auction.
+    const c = await createAuction(w.d, w.borrower, terms({ minFillLots: 2 }), { kind: "key" }, w.env);
+    w.chain.apply(c.built);
+    w.clock.now = T0 + 10_000;
+    const b1 = await commitBids(w.d, w.l1, c.loanId, [{ rateBps: 500, salt: salt(1) }], w.env);
+    w.chain.apply(b1.built);
+    const b2 = await commitBids(w.d, w.l2, c.loanId, [{ rateBps: 800, salt: salt(2) }], w.env);
+    w.chain.apply(b2.built);
+    w.clock.now = COMMIT + 10_000;
+    const rv = await revealBids(w.d, w.l1, c.loanId, [{ outRef: b1.outRefs[0], rateBps: 500, salt: salt(1) }], w.env);
+    w.chain.apply(rv.built);
+    const revealedRef = rv.built.outputs.find((o) => o.address === scriptAddressOf(w.d.scripts.hashes.bid, 0))!;
+    w.clock.now = REVEAL + 10_000;
+    const first = await crank(w.d, w.keeper, w.env, { submit: submitTo(w) });
+    expect(first.closed).toEqual([c.loanId]);
+    const second = await crank(w.d, w.keeper, w.env, { submit: submitTo(w) });
+    expect(second.refunded).toEqual([key(revealedRef)]);
+    expect(second.settled).toEqual([key(b2.outRefs[0])]);
+    expect(second.errors).toEqual([]);
+    const pen = w.chain.at(w.borrower.address).filter((u) => u.output.plutusData === tagOf(b2.outRefs[0]));
+    expect(pen.reduce((s, u) => s + lovelaceOf(u), 0n)).toBeGreaterThanOrEqual(penalty(LOT, 200));
+    const third = await crank(w.d, w.keeper, w.env, { submit: submitTo(w) });
+    expect(third.txs).toEqual([]);
+  });
+
+  it("isolates failures: a failing submit and a broken loan do not stop the rest", async () => {
+    // Loan A: settled, funded, loser refunded, then its vault vanishes (a
+    // broken read). Loan B: revealed and past its reveal deadline.
+    const a = await settled(w);
+    await funded(w, a);
+    const rf = await refundBid(w.d, w.keeper, a.bids.l3, w.env);
+    w.chain.apply(rf.built);
+    w.clock.now = LOAN_START + DAY + 3_600_000 + 5_000;
+    const v = vaultUtxo(w, a.loanId);
+    w.chain.utxos.delete(`${v.input.txHash}#${v.input.outputIndex}`);
+    // Loan B, created later with its own collateral.
+    w.chain.mint(w.borrower.address, { lovelace: 5_000_000n, [COLL_UNIT]: COLL_QTY });
+    const t0 = w.clock.now;
+    const cb = await createAuction(
+      w.d,
+      w.borrower,
+      terms({ commitDeadline: t0 + 120_000, revealDeadline: t0 + 240_000 }),
+      { kind: "key" },
+      w.env,
+    );
+    w.chain.apply(cb.built);
+    w.clock.now = t0 + 10_000;
+    const s1 = await commitBids(w.d, w.l1, cb.loanId, [{ rateBps: 500, salt: salt(5) }], w.env);
+    w.chain.apply(s1.built);
+    const s2 = await commitBids(w.d, w.l2, cb.loanId, [{ rateBps: 500, salt: salt(6) }], w.env);
+    w.chain.apply(s2.built);
+    const x = await cancelAuction(w.d, w.borrower, cb.loanId, { kind: "key" }, w.env);
+    w.chain.apply(x.built);
+    // The first submit of the pass fails; everything else goes through.
+    let calls = 0;
+    const flaky = async (r: { built: Parameters<MockChain["apply"]>[0] }) => {
+      calls += 1;
+      if (calls === 1) throw new Error("submit: node unreachable");
+      w.chain.apply(r.built);
+    };
+    const r = await crank(w.d, w.keeper, w.env, { submit: flaky });
+    expect(r.refunded).toHaveLength(1);
+    expect(r.errors.some((m) => /node unreachable/.test(m))).toBe(true);
+    expect(r.errors.some((m) => m.startsWith(`loan ${a.loanId}:`) && /vault/.test(m))).toBe(true);
+    expect(r.errors).toHaveLength(2);
+  });
+
+  it("falls back to single Funds when the batch fails", async () => {
+    const loan = await revealed(w);
+    w.clock.now = REVEAL + 10_000;
+    await crank(w.d, w.keeper, w.env, { submit: submitTo(w) });
+    let calls = 0;
+    const rejectBatch = async (r: { built: Parameters<MockChain["apply"]>[0] & { outputs: BuiltOutput[] } }) => {
+      calls += 1;
+      const certs = r.built.outputs.filter((o) => o.value[w.d.scripts.hashes.cipPolicy + "00"] !== undefined);
+      if (certs.length > 1) throw new Error("submit: ExUnitsTooBigUTxO");
+      w.chain.apply(r.built);
+    };
+    const r = await crank(w.d, w.keeper, w.env, { submit: rejectBatch });
+    expect(r.funded.sort()).toEqual([key(loan.bids.l1), key(loan.bids.l2)].sort());
+    expect(r.errors).toEqual([expect.stringMatching(/^fund batch .*ExUnitsTooBigUTxO/)]);
+    const coll = parseCollateralDatum(collateralUtxo(w, loan.loanId).output.plutusData!);
+    expect(coll.phase).toEqual({ kind: "Locked", funded: 2 });
   });
 });
 
