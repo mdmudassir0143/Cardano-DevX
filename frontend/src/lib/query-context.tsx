@@ -35,7 +35,21 @@ export const loadLiveDefault: LoadLive = async (env) => {
   const [off, mesh] = await Promise.all([import("gilt-off-chain/browser"), import("@meshsdk/core")]);
   const deployment = off.parseDeployment(json, env.deploymentUrl);
   const choice = chooseProvider(env);
-  const fetcher = choice.kind === "blockfrost" ? new mesh.BlockfrostProvider(choice.projectId) : new mesh.KoiosProvider(choice.baseUrl);
+  // Mesh's Koios provider turns every failed UTxO lookup into an empty list, which the app would show
+  // as "no auctions". Read UTxOs here instead and throw on a bad status.
+  const koios = (url: string) => {
+    const p = new mesh.KoiosProvider(url);
+    const toUTxO = (p as unknown as { toUTxO: (u: unknown, address: string) => import("@meshsdk/core").UTxO }).toUTxO.bind(p);
+    p.fetchAddressUTxOs = async (address: string, asset?: string) => {
+      const res = await fetch(`${url}/address_info`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ _addresses: [address] }) });
+      if (!res.ok) throw new Error(`Koios ${res.status}`);
+      const data = (await res.json()) as { utxo_set?: unknown[] }[];
+      const utxos = data.flatMap((i) => i.utxo_set ?? []).map((u) => toUTxO(u, address));
+      return asset === undefined ? utxos : utxos.filter((u) => u.output.amount.some((a) => a.unit === asset));
+    };
+    return p;
+  };
+  const fetcher = choice.kind === "blockfrost" ? new mesh.BlockfrostProvider(choice.projectId) : koios(choice.baseUrl);
   const history =
     choice.kind === "blockfrost"
       ? off.blockfrostHistory({ baseUrl: "https://cardano-preprod.blockfrost.io/api/v0", projectId: choice.projectId })

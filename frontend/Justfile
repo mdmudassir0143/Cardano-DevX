@@ -20,9 +20,10 @@ build: _install _deployment
 test: _install
     @npm run --silent test
 
-# Vite dev server on localhost (reads .env; see .env.example).
+# Vite dev server on localhost (reads .env; see .env.example). With a deployment it runs live on preprod,
+# reading Koios through the dev server's /koios proxy.
 dev: _install _deployment
-    npm run dev
+    @if [ -f public/deployment.json ]; then VITE_DEPLOYMENT="${VITE_DEPLOYMENT:-/deployment.json}" npm run dev; else npm run dev; fi
 
 clean:
     @rm -rf node_modules dist public/deployment.json
