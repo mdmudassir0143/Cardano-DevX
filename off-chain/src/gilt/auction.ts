@@ -59,6 +59,7 @@ import {
   type Terms,
   vaultDatumToData,
 } from "./datum.js";
+import { attestationUnit } from "./attestor.js";
 import type { GiltDeployment } from "./deploy.js";
 import { giltActionEffect } from "./dao.js";
 import { type Clearing, clear, commitment, coupon, loanId as loanIdOf, record } from "./math.js";
@@ -310,6 +311,14 @@ export async function createAuction(
   const id = loanIdOf(seed.input);
   const action: GiltAction = { loanId: null, action: serializeData(outRefToData(seed.input)) };
   const auth = borrowerAuthParts(d, w.keyHash, borrowerAuth, action);
+  if (s.requireAttestation && terms.attestation) {
+    // Spec §4.2a: the token must be the Settings attestor's, issued to this borrower.
+    if (!s.attestor) throw new Error("Settings require an attestation but name no attestor");
+    const want = attestationUnit(s.attestor, auth.credential);
+    if ((terms.attestation.policy + terms.attestation.name).toLowerCase() !== want) {
+      throw new Error(`the attestation asset must be ${want} (Settings attestor policy ++ borrower credential hash)`);
+    }
+  }
 
   const h = d.scripts.hashes.auction;
   const t: Terms = {

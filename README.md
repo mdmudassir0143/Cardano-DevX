@@ -23,6 +23,7 @@ gilt/
 ├── on-chain/                   # Aiken
 ├── off-chain/                  # MeshJS (TypeScript)
 ├── devnet/                     # Yaci DevKit (TypeScript)
+├── midnight/                   # Compact: optional borrower eligibility proof (Midnight add-on)
 ├── blueprint/                  # CIP-57 Plutus blueprint (drop or build plutus.json here)
 ├── spec/                       # Protocol specification (plain Markdown)
 └── README.md
@@ -63,6 +64,21 @@ just test-off-chain
 ## contracts-library (beta)
 
 Gilt builds on IOG's [contracts-library](https://github.com/input-output-hk/contracts-library) v0.2.0 (Settings, the event-triggered-assets bond, smart wallet, DAO). The library is pre-release and not audited: its behavior and script hashes may change between v0.x versions.
+
+## Midnight eligibility add-on (optional)
+
+`midnight/` holds a Compact contract that lets a borrower prove privately on
+Midnight that it is a KYB-approved treasury with enough reserves. A disclosed
+attestor, named in the Gilt Settings, relays the proof to Cardano as an
+eligibility token (`off-chain/src/gilt/attestor.ts`). When Settings set
+`require_attestation`, CreateAuction needs that token. The attestor is trusted.
+Its only power is to gate auction creation, and it never touches funds. See
+[`midnight/README.md`](midnight/README.md).
+
+```bash
+just build-midnight
+just test-midnight
+```
 
 ## Devnet: Yaci DevKit
 

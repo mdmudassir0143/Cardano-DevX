@@ -33,6 +33,15 @@ test-integration:
     @echo '{{BOLD + CYAN}}▶ devnet · integration test · Yaci DevKit{{NORMAL}}'
     @just -f devnet/Justfile test
 
+# --- Midnight (Compact) — optional eligibility add-on; skips without the compact CLI ---
+build-midnight:
+    @echo '{{BOLD + CYAN}}▶ midnight · building · Compact{{NORMAL}}'
+    @just -f midnight/Justfile build
+
+test-midnight:
+    @echo '{{BOLD + CYAN}}▶ midnight · testing · Compact{{NORMAL}}'
+    @just -f midnight/Justfile test
+
 # --- Gilt apps ---
 # Start the Vite frontend (needs a preprod provider key in frontend/.env).
 frontend:
@@ -43,18 +52,19 @@ crank:
     just -f off-chain/Justfile crank
 
 # --- Aggregate tasks ---
-build: build-on-chain build-off-chain
+build: build-on-chain build-off-chain build-midnight
     @echo '{{BOLD + GREEN}}✓ Build complete{{NORMAL}}'
 
 # Build the blueprint first (consumers read ../blueprint/plutus.json), then run
 # each component's tests in role order. A fullstack `protocol` component is the
 # blueprint producer, so it builds and tests first.
-test: build-on-chain test-on-chain test-off-chain test-integration
+test: build-on-chain test-on-chain test-off-chain test-midnight test-integration
     @echo '{{BOLD + BLACK + BG_GREEN}}  ✓  All tests passed  {{NORMAL}}'
 
 clean:
     just -f on-chain/Justfile clean
     just -f off-chain/Justfile clean
     just -f devnet/Justfile clean
+    just -f midnight/Justfile clean
     rm -f blueprint/plutus.json
     @echo '{{BOLD + GREEN}}✓ Clean complete{{NORMAL}}'

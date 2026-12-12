@@ -14,6 +14,7 @@
 // `setChainEnv(env)` once to set the default used when it is omitted; on a
 // devnet, `devnetEnv(provider, payer)` from "gilt-off-chain/deploy" builds one.
 export * from "./blueprint.js";
+export * from "./gilt/attestor.js";
 export * from "./gilt/auction.js";
 export * from "./gilt/dao.js";
 export * from "./gilt/datum.js";

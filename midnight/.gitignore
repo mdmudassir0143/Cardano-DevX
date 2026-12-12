@@ -1,0 +1,3 @@
+node_modules/
+# Compiler output (keys are ~30 MB); rebuild with `npm run compile`.
+contracts/managed/
