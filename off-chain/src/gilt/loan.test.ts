@@ -488,6 +488,19 @@ describe("keeper crank", () => {
     expect([...w.chain.utxos.keys()].sort()).toEqual(before);
   });
 
+  it("crank with loanIds leaves other loans alone", async () => {
+    const loan = await settled(w);
+    await funded(w, loan);
+    const rf = await refundBid(w.d, w.keeper, loan.bids.l3, w.env);
+    w.chain.apply(rf.built);
+    w.clock.now = LOAN_START + DAY + 3_600_000 + 5_000;
+    const other = await crank(w.d, w.keeper, w.env, { submit: submitTo(w), loanIds: ["00".repeat(28)] });
+    expect(other.defaulted).toEqual([]);
+    expect(other.txs).toHaveLength(0);
+    const mine = await crank(w.d, w.keeper, w.env, { submit: submitTo(w), loanIds: [loan.loanId] });
+    expect(mine.defaulted).toEqual([loan.loanId]);
+  });
+
   it("triggers a default once a step is past grace and underpaid", async () => {
     const loan = await settled(w);
     await funded(w, loan);
