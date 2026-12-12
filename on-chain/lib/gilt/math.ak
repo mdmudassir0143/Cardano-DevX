@@ -5,7 +5,8 @@ use aiken/cbor
 use aiken/crypto.{blake2b_224, blake2b_256}
 use aiken/primitive/bytearray
 use aiken/primitive/int as prim_int
-use cardano/assets.{AssetName}
+use cardano/address.{Credential, Script, VerificationKey}
+use cardano/assets.{AssetName, PolicyId}
 use cardano/transaction.{OutputReference}
 use gilt/types.{CommitPreimage}
 
@@ -23,6 +24,26 @@ pub fn preimage_bytes(p: CommitPreimage) -> ByteArray {
 /// `blake2b_256(cbor.serialise(CommitPreimage))`.
 pub fn commitment(p: CommitPreimage) -> ByteArray {
   blake2b_256(preimage_bytes(p))
+}
+
+/// Policy of the eligibility tokens minted by the Settings `attestor`
+/// (Midnight add-on). A key attestor mints under the native script
+/// `ScriptPubkey(key)`, whose hash is `blake2b_224(0x00 ++ cbor([0, key]))`
+/// (0x00: the native-script language tag; `82 00 58 1c`: CBOR array(2),
+/// uint 0, bytes(28)). A script attestor's hash is the policy itself.
+pub fn attestation_policy(attestor: Credential) -> PolicyId {
+  when attestor is {
+    VerificationKey(k) -> blake2b_224(bytearray.concat(#"008200581c", k))
+    Script(h) -> h
+  }
+}
+
+/// Asset name of a borrower's eligibility token: its credential hash.
+pub fn attestation_name(borrower: Credential) -> AssetName {
+  when borrower is {
+    VerificationKey(h) -> h
+    Script(h) -> h
+  }
 }
 
 /// Add one lot at `rate` to the ascending histogram. Returns the new histogram

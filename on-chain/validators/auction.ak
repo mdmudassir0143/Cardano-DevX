@@ -18,7 +18,10 @@ use cardano/transaction.{
 use contracts_library/authorization.{is_authorized}
 use gilt/bids
 use gilt/manifest.{read_manifest, read_settings}
-use gilt/math.{auction_name, collateral_name, vault_name}
+use gilt/math.{
+  attestation_name, attestation_policy, auction_name, collateral_name,
+  vault_name,
+}
 use gilt/payout
 use gilt/time
 use gilt/types.{
@@ -166,9 +169,16 @@ fn terms_ok(
   upper: Int,
 ) -> Bool {
   let (cp, _, cq) = t.collateral
+  // Midnight add-on: the eligibility token must come from the Settings
+  // attestor (policy), be issued to this borrower (name), and be held in a
+  // spent input (a reference input proves nothing about who holds it).
   let attested = if s.require_attestation {
+    expect Some(attestor) = s.attestor
     expect Some((ap, an)) = t.attestation
-    list.any(self.inputs, fn(i) { quantity_of(i.output.value, ap, an) >= 1 })
+    ap == attestation_policy(attestor) && an == attestation_name(t.borrower) && list.any(
+      self.inputs,
+      fn(i) { quantity_of(i.output.value, ap, an) >= 1 },
+    )
   } else {
     True
   }

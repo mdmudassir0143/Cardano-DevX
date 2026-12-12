@@ -1,11 +1,11 @@
 use aiken/collection/list
 use aiken/fuzz
 use aiken/primitive/bytearray
-use cardano/address.{VerificationKey}
+use cardano/address.{Script, VerificationKey}
 use cardano/transaction.{OutputReference}
 use gilt/math.{
-  Clear, Clearing, Fail, clear, commitment, coupon, coupon_name, decode_coupon,
-  due, loan_id, record, share, wins,
+  Clear, Clearing, Fail, attestation_name, attestation_policy, clear, commitment,
+  coupon, coupon_name, decode_coupon, due, loan_id, record, share, wins,
 }
 use gilt/types.{CommitPreimage}
 
@@ -194,4 +194,24 @@ test prop_clearing_accepts_exactly_min_target_total(input via bids_fuzzer()) {
         target
       } && winners == accepted
   }
+}
+
+// ------------------------------------------------------------ attestation
+
+// Golden vector: MeshJS `resolveNativeScriptHash({ type: "sig", keyHash })`
+// for keyHash = 0x07 ++ 27 zero bytes (fixtures.key(7)).
+test attestation_policy_key_matches_native_sig_script_hash() {
+  attestation_policy(
+    VerificationKey(bytearray.push(bytearray.replicate(27, 0), 7)),
+  ) == #"221a4a581c3c983ee2ffe95fd47c1c468f31d40a6454f6b3b2496db8"
+}
+
+test attestation_policy_script_is_the_script_hash() {
+  let h = bytearray.replicate(28, 9)
+  attestation_policy(Script(h)) == h
+}
+
+test attestation_name_is_the_credential_hash() {
+  let h = bytearray.replicate(28, 4)
+  attestation_name(VerificationKey(h)) == h && attestation_name(Script(h)) == h
 }

@@ -2,7 +2,7 @@ use aiken/collection/list
 use aiken/interval
 use aiken/primitive/bytearray
 use auction
-use cardano/address.{Address, Script}
+use cardano/address.{Address, Credential, Script, VerificationKey}
 use cardano/assets.{Assets, add, from_asset, from_lovelace, merge}
 use cardano/transaction.{
   InlineDatum, Input, NoDatum, Output, OutputReference, ScriptPurpose, Spend,
@@ -210,6 +210,146 @@ test create_fails_missing_attestation_when_required() fail {
     ],
   }
   create(tx)
+}
+
+// Attestation (Midnight add-on). The token's policy must be the Settings
+// attestor's (a key attestor: the native script `sig(key)`; a script
+// attestor: its hash), its name the borrower credential hash, and it must sit
+// in a spent input.
+
+/// Native script `sig(key(7))` hash (see math.test.ak golden vector).
+const att_key_policy =
+  #"221a4a581c3c983ee2ffe95fd47c1c468f31d40a6454f6b3b2496db8"
+
+fn att_params(attestor: Option<Credential>) -> types.GiltParams {
+  types.GiltParams { ..fixtures.params(), attestor, require_attestation: True }
+}
+
+fn att_token(policy: ByteArray, name: ByteArray) -> Input {
+  Input {
+    output_reference: outref(77),
+    output: Output {
+      address: addr(1),
+      value: from_lovelace(2_000_000) |> add(policy, name, 1),
+      datum: NoDatum,
+      reference_script: None,
+    },
+  }
+}
+
+/// A create with `require_attestation`, the Terms naming `(tp, tn)` and an
+/// input (or, with `as_ref`, a reference input) holding `(ip, iname)`.
+fn att_create(
+  attestor: Option<Credential>,
+  tp: ByteArray,
+  tn: ByteArray,
+  ip: ByteArray,
+  iname: ByteArray,
+  as_ref: Bool,
+) -> Bool {
+  let t = Terms { ..terms(), attestation: Some((tp, tn)) }
+  let tx = create_tx(t)
+  let tok = att_token(ip, iname)
+  let tx = if as_ref {
+    Transaction {
+      ..tx,
+      reference_inputs: [
+        manifest_input(),
+        settings_input(att_params(attestor)),
+        tok,
+      ],
+    }
+  } else {
+    Transaction {
+      ..tx,
+      inputs: list.concat(tx.inputs, [tok]),
+      reference_inputs: [manifest_input(), settings_input(att_params(attestor))],
+    }
+  }
+  create(tx)
+}
+
+test create_ok_attested_by_key_attestor() {
+  let k = fixtures.key(7)
+  att_create(
+    Some(VerificationKey(k)),
+    att_key_policy,
+    fixtures.key(1),
+    att_key_policy,
+    fixtures.key(1),
+    False,
+  )
+}
+
+test create_ok_attested_by_script_attestor() {
+  let h = #"abcdef0123456789abcdef0123456789abcdef0123456789abcdef01"
+  att_create(Some(Script(h)), h, fixtures.key(1), h, fixtures.key(1), False)
+}
+
+test create_ok_attestation_not_required_ignores_terms() {
+  let t = Terms { ..terms(), attestation: Some((#"0123", "anything")) }
+  create(create_tx(t))
+}
+
+test create_fails_attestation_self_minted_policy() fail {
+  // The borrower mints its own "attestation" under a policy it controls.
+  let k = fixtures.key(7)
+  let own = #"1111111111111111111111111111111111111111111111111111111111"
+  att_create(
+    Some(VerificationKey(k)),
+    own,
+    fixtures.key(1),
+    own,
+    fixtures.key(1),
+    False,
+  )
+}
+
+test create_fails_attestation_for_another_borrower() fail {
+  let k = fixtures.key(7)
+  att_create(
+    Some(VerificationKey(k)),
+    att_key_policy,
+    fixtures.key(2),
+    att_key_policy,
+    fixtures.key(2),
+    False,
+  )
+}
+
+test create_fails_attestation_only_in_reference_input() fail {
+  let k = fixtures.key(7)
+  att_create(
+    Some(VerificationKey(k)),
+    att_key_policy,
+    fixtures.key(1),
+    att_key_policy,
+    fixtures.key(1),
+    True,
+  )
+}
+
+test create_fails_attestation_token_absent() fail {
+  let k = fixtures.key(7)
+  att_create(
+    Some(VerificationKey(k)),
+    att_key_policy,
+    fixtures.key(1),
+    att_key_policy,
+    fixtures.key(2),
+    False,
+  )
+}
+
+test create_fails_attestation_required_without_attestor() fail {
+  att_create(
+    None,
+    att_key_policy,
+    fixtures.key(1),
+    att_key_policy,
+    fixtures.key(1),
+    False,
+  )
 }
 
 test create_fails_second_nft_name() fail {
@@ -510,9 +650,7 @@ test close_fails_vault_with_stake_credential() fail {
     ..v,
     address: Address {
       payment_credential: Script(vault_hash),
-      stake_credential: Some(
-        address.Inline(address.VerificationKey(fixtures.key(5))),
-      ),
+      stake_credential: Some(address.Inline(VerificationKey(fixtures.key(5)))),
     },
   }
   spend(datum(hist()), Close, close_settled_tx(500, v2))

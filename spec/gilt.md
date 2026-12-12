@@ -73,7 +73,8 @@ Postures that make the protocol legible:
   change future parameters through propose, delay, apply. Cannot touch a live
   loan.
 - **Attestor (optional).** A Settings-named credential that mints borrower
-  eligibility tokens (Midnight add-on). Gates only who can create a request.
+  eligibility tokens (Midnight add-on, §4.2a). Gates only who can create a
+  request.
 - **Core protocol** (trusted infrastructure). The CIP-113 registry, the PLB and
   the library `settings_typed` validator.
 
@@ -230,10 +231,32 @@ authorization, time and related tokens. Every continuation has an exact value
 | | |
 | --- | --- |
 | **Inputs** | `seed` (any wallet UTxO, its outref defines `loan_id`); the collateral asset; borrower authorization. |
-| **Reference inputs** | Manifest, Settings; the attestation asset input if required. |
+| **Reference inputs** | Manifest, Settings. (The attestation token, when required, is in a spent input, not a reference input.) |
 | **Mint** | `auction` policy: exactly `auction_name(loan_id(seed))` × 1, no other name. |
 | **Outputs** | Auction UTxO at `m.auction`: NFT + exactly the collateral amount + min-ADA, datum `AuctionDatum { loan_id, terms, Bidding }`. |
-| **Constraints** | `lot > 0`; `target_lots ≥ min_fill_lots ≥ 1`; `periods ≥ 1`; `interval_ms > 0`; `tick_bps` equals the Settings tick; `max_rate_bps % tick == 0` and `max_rate_bps / tick ≤ max_ticks`; `commit_deadline ≥ upper_bound + min_commit_ms`; `reveal_deadline ≥ commit_deadline + min_reveal_ms`; `funding_window_ms ≥ min_funding_ms`; `grace_ms ≥ min_grace_ms`; `fee_bps`, `fee_address`, `penalty_bps`, `sweep_delay_ms` equal the current Settings; `paused == False`; if `require_attestation`, `attestation = Some(asset)` and the asset is present in the transaction inputs; the borrower is authorized. |
+| **Constraints** | `lot > 0`; `target_lots ≥ min_fill_lots ≥ 1`; `periods ≥ 1`; `interval_ms > 0`; `tick_bps` equals the Settings tick; `max_rate_bps % tick == 0` and `max_rate_bps / tick ≤ max_ticks`; `commit_deadline ≥ upper_bound + min_commit_ms`; `reveal_deadline ≥ commit_deadline + min_reveal_ms`; `funding_window_ms ≥ min_funding_ms`; `grace_ms ≥ min_grace_ms`; `fee_bps`, `fee_address`, `penalty_bps`, `sweep_delay_ms` equal the current Settings; `paused == False`; if `require_attestation`: Settings `attestor = Some(a)`, `attestation = Some((policy, name))` with `policy == attestation_policy(a)` and `name == attestation_name(borrower)`, and that asset is in a spent input (see §4.2a); the borrower is authorized. |
+
+### 4.2a Attestation token (Midnight add-on)
+
+Only read by CreateAuction, and only when Settings `require_attestation` is
+true. The token is minted off-protocol by the Settings `attestor`, after it
+sees a verified eligibility proof on Midnight (`midnight/README.md`).
+
+- **Policy.** `attestation_policy(attestor)`: for `VerificationKey(k)`, the
+  hash of the native script `ScriptPubkey(k)`, that is
+  `blake2b_224(#"00" ++ #"8200581c" ++ k)`; for `Script(h)`, `h` itself (any
+  policy the attestor controls, e.g. a multisig native script).
+- **Name.** `attestation_name(borrower)`: the borrower credential's 28-byte
+  hash (key or script). A token issued to one borrower cannot open an auction
+  for another.
+- **Presence.** At least one unit in a **spent** input of the CreateAuction
+  transaction. A reference input is not enough: anyone can reference any UTxO.
+  The token is not burned; it returns to the borrower as change and can be
+  reused for later requests.
+- `require_attestation` with `attestor = None` makes CreateAuction fail
+  (governance error, fixed by a Settings update).
+- **Trust.** The attestor can only gate who creates a request. It never
+  signs, spends or receives anything in any Gilt script action.
 
 ### 4.3 CancelAuction
 
@@ -657,7 +680,10 @@ the funding cutoff (G24; `fund_fails_after_loan_start`,
   (v0.2.0); script hashes may change between versions.
 - **Midnight attestor.** Trusted for eligibility only (it can gate who creates a
   request; it can never touch funds or outcomes). An auction can be created
-  without it.
+  without it. A leaked attestor key can attest anyone (the gate degrades to
+  "open"), and an issued token cannot be revoked; governance answers either by
+  rotating `attestor` through a Settings update, which orphans every token of
+  the old policy.
 - **Coupon fungibility.** Coupons of equal amount and loan tag are fungible
   across steps (library behaviour).
 - **Smart-wallet payout.** `payout` must not be a smart-wallet script address;
