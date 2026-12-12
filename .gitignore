@@ -34,3 +34,9 @@ on-chain/plutus.json
 deploy/devnet.json
 # Progress of an interrupted deploy (any network).
 deploy/*.partial.json
+
+# Yaci DevKit run artifacts (ephemeral devnet log, CLI history and logs
+# written to the working directory)
+devnet/.yaci-devnet.log
+yaci-cli.history
+logs/yaci-cli.log
