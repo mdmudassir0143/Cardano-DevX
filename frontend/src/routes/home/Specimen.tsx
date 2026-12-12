@@ -1,3 +1,4 @@
+import { GuillocheRule } from "./Band";
 import { BondCertificate } from "../../art/BondCertificate";
 import { type HomeLoan } from "./model";
 
@@ -8,11 +9,13 @@ export function Specimen({ loan }: { loan: HomeLoan | undefined }) {
   const t = loan?.auction.datum.terms;
   const cleared = p?.kind === "Settled" ? p : null;
   return (
-    <section aria-labelledby="specimen-title" className="mx-auto max-w-[1280px] px-5 py-12 sm:px-8">
-      <h2 id="specimen-title" className="text-center font-display text-h2">
+    <section aria-labelledby="specimen-title" className="bg-paper text-ink">
+      <GuillocheRule />
+      <div className="mx-auto max-w-[1280px] px-5 py-16 sm:px-8 sm:py-20">
+      <h2 id="specimen-title" className="text-center text-h1 font-semibold sm:text-display">
         What a lender holds
       </h2>
-      <p className="mx-auto mt-3 max-w-[56ch] text-center text-body text-guilloche-text">Each winning lot becomes a bond certificate. It carries the loan terms and pays a coupon every period until the loan is repaid.</p>
+      <p className="mx-auto mt-3 max-w-[56ch] text-center text-body text-ink">Each winning lot becomes a bond certificate. It carries the loan terms and pays a coupon every period until the loan is repaid.</p>
       <div className="mx-auto mt-8 max-w-[720px]">
         <BondCertificate
           specimen
@@ -25,6 +28,7 @@ export function Specimen({ loan }: { loan: HomeLoan | undefined }) {
           step={2}
           holder={HOLDER}
         />
+      </div>
       </div>
     </section>
   );

@@ -1,3 +1,6 @@
+import { GuillocheRule } from "./Band";
+import { animate, stagger } from "animejs";
+import { useEffect, useRef } from "react";
 const STEPS = [
   { title: "Request", body: "A treasury sets the loan size, the highest rate it will pay and its collateral." },
   { title: "Sealed bids", body: "Lenders commit a hidden rate and lock their funds." },
@@ -8,12 +11,28 @@ const STEPS = [
 ];
 
 export function Lifecycle() {
+  const list = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    const ol = list.current;
+    if (!ol || typeof IntersectionObserver === "undefined" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const items = ol.querySelectorAll("li");
+    items.forEach((li) => ((li as HTMLElement).style.opacity = "0"));
+    const io = new IntersectionObserver(([e]) => {
+      if (!e?.isIntersecting) return;
+      io.disconnect();
+      animate(items, { opacity: [0, 1], y: [28, 0], duration: 700, ease: "out(3)", delay: stagger(110) });
+    }, { threshold: 0.2 });
+    io.observe(ol);
+    return () => io.disconnect();
+  }, []);
   return (
-    <section aria-labelledby="life-title" className="mx-auto max-w-[1280px] px-5 pt-12 pb-20 sm:px-8">
-      <h2 id="life-title" className="font-display text-h2">
+    <section aria-labelledby="life-title" className="bg-paper text-ink">
+      <GuillocheRule />
+      <div className="mx-auto max-w-[1280px] px-5 py-16 sm:px-8 sm:py-20">
+      <h2 id="life-title" className="font-semibold text-h1 sm:text-display">
         How a loan runs
       </h2>
-      <ol className="mt-8 grid gap-8 sm:grid-cols-2 lg:grid-cols-6 lg:gap-0">
+      <ol ref={list} className="mt-8 grid gap-8 sm:grid-cols-2 lg:grid-cols-6 lg:gap-0">
         {STEPS.map((s, i) => (
           <li key={s.title} className="relative lg:pr-6">
             <div className="flex items-center gap-3">
@@ -26,10 +45,11 @@ export function Lifecycle() {
               <span className="sr-only">Step {i + 1}: </span>
               {s.title}
             </h3>
-            <p className="mt-1 max-w-[30ch] text-caption text-guilloche-text">{s.body}</p>
+            <p className="mt-1 max-w-[30ch] text-caption text-ink">{s.body}</p>
           </li>
         ))}
       </ol>
+      </div>
     </section>
   );
 }

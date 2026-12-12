@@ -50,3 +50,18 @@ registry network access. Registries are declared in `frontend/components.json`:
 | `shimmering-text.tsx`, `@base-ui/react` | dependencies of the Bklit chart loading label and legend | 2026-12-12 | none directly | none |
 
 Kokonut `slide-to-confirm` was pulled and removed: hold-to-confirm covers both irreversible actions.
+
+## Landing v2
+
+| Component | Source | Pulled | Used for | Local changes |
+|---|---|---|---|---|
+| `ui/text-effect.tsx` | https://motion-primitives.com/c/text-effect.json | 2026-12-12 | Hero headline, word by word | none |
+| `ui/in-view.tsx` | https://motion-primitives.com/c/in-view.json | 2026-12-12 | Per-section reveal (`Reveal` in `routes/home/Band.tsx`) | none |
+| `ui/infinite-slider.tsx` | https://motion-primitives.com/c/infinite-slider.json | 2026-12-12 | Auction and rate ticker | none |
+| `ui/accordion.tsx` | https://motion-primitives.com/c/accordion.json | 2026-12-12 | FAQ | `cloneElement` typing. Watermelon's accordion installs to the same path and adds a Radix dependency, so it was not used |
+| `ui/animated-number.tsx`, `spotlight.tsx`, `tilt.tsx` | Motion Primitives (earlier) | | Stats band numbers; bond certificate | none |
+| `charts/area-chart.tsx`, `area.tsx`, `grid.tsx`, `x-axis.tsx`, `y-axis.tsx` | Bklit (already in `charts/`) | | Clearing rate by auction in the stats band | chart colour variables set on the figure for ink ground |
+| Anime.js (`animejs`) | npm | | Looping hero `ClearingStage`, guilloche rule line-draw, staggered "How a loan runs" steps | none |
+| Bricolage Grotesque variable (`public/fonts/bricolage-grotesque-latin-opsz-normal.woff2`) | `@fontsource-variable/bricolage-grotesque` 5.3.2 | 2026-12-12 | Display font app-wide, replacing Bodoni Moda | the ADA sign falls back to IBM Plex Sans (its Latin Extended subset loads on demand) |
+
+Kokonut and Watermelon pieces from earlier steps (action search bar, hold button, scrub slider, tabs, chips, floating input) stay as listed above; the landing page uses the Kokonut search bar in its header.

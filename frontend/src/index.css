@@ -204,3 +204,9 @@
   --legend-muted-foreground: oklch(0.705 0.015 286.067);
   --legend-track: oklch(0.274 0.006 286.033);
 }
+
+/* Ink bands on the landing page: keep the focus ring visible on dark ground. */
+.on-ink :focus-visible {
+  outline: 2px solid var(--verdigris-light);
+  outline-offset: 2px;
+}

@@ -1,6 +1,5 @@
 import { clear, wins, type Clearing } from "gilt-off-chain/math";
 import { createScope, createTimeline, stagger, svg, utils } from "animejs";
-import { RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import useMeasure from "react-use-measure";
 import { AnimatedNumber } from "@/components/ui/animated-number";
@@ -339,12 +338,6 @@ export function ClearingStage({ input, play, label, onDone }: Props) {
         </div>
         <div className="flex items-center gap-4">
           <span className="text-body">{label}</span>
-          {animate && (
-            <button type="button" onClick={() => setRunKey((k) => k + 1)} className="inline-flex items-center gap-2 rounded-control border border-guilloche px-3 py-1.5 text-body text-ink">
-              <RotateCcw size={14} aria-hidden="true" />
-              Replay
-            </button>
-          )}
         </div>
       </figcaption>
       <p role="status" className="sr-only">

@@ -29,15 +29,16 @@ function Countdown({ ms }: { ms: number }) {
   );
 }
 
-const th = "py-2 pr-4 text-left text-caption font-normal text-guilloche-text";
+const th = "py-2 pr-4 text-left text-caption font-normal text-ink";
 const td = "py-3 pr-4 align-middle";
 
 export function OpenAuctions({ loans, now }: { loans: HomeLoan[]; now: number }) {
   const rows = openAuctions(loans, now);
   return (
-    <section aria-labelledby="open-title" className="mx-auto max-w-[1280px] px-5 py-12 sm:px-8">
+    <section aria-labelledby="open-title" className="bg-paper text-ink">
+      <div className="mx-auto max-w-[1280px] px-5 py-16 sm:px-8 sm:py-20">
       <div className="flex items-end justify-between gap-4">
-        <h2 id="open-title" className="font-display text-h2">
+        <h2 id="open-title" className="text-h1 font-semibold sm:text-display">
           Open auctions
         </h2>
         <Link to="/auctions" className="text-body underline decoration-guilloche underline-offset-4">
@@ -83,24 +84,25 @@ export function OpenAuctions({ loans, now }: { loans: HomeLoan[]; now: number })
                   <td className={td}>{left === null ? "Closed" : <Countdown ms={left} />}</td>
                   <td className={td}>
                     {p.kind === "Bidding" ? (
-                      <span className="num text-guilloche-text">{l.bids.length} sealed bids</span>
+                      <span className="num text-ink">{l.bids.length} sealed bids</span>
                     ) : (
                       <span className="inline-flex items-center gap-3">
                         <Sparkline histogram={hist} target={t.targetLots} label={`${lots} of ${t.targetLots} lots revealed`} />
-                        <span className="num text-guilloche-text">
+                        <span className="num text-ink">
                           {lots} of {t.targetLots}
                         </span>
                       </span>
                     )}
                   </td>
-                  <td className={`${td} num text-right font-display text-lead`}>{sealed ? <span className="font-body text-body text-guilloche-text">Sealed</span> : p.kind === "Settled" ? formatRate(p.rateBps) : "None"}</td>
+                  <td className={`${td} num text-right font-display text-lead`}>{sealed ? <span className="font-body text-body text-ink">Sealed</span> : p.kind === "Settled" ? formatRate(p.rateBps) : "None"}</td>
                 </tr>
               );
             })}
           </tbody>
         </table>
       </div>
-      <p className="mt-3 max-w-[60ch] text-caption text-guilloche-text">Rates stay sealed until clearing. Only the number of bids shows while bidding is open.</p>
+      <p className="mt-3 max-w-[60ch] text-caption text-ink">Rates stay sealed until clearing. Only the number of bids shows while bidding is open.</p>
+      </div>
     </section>
   );
 }
