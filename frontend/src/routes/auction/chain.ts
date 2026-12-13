@@ -40,7 +40,7 @@ export async function openSession(opts: { walletName: string; deployment?: GiltD
   const w = await walletFromBrowser(bw);
   const d = opts.deployment;
   const choice = chooseProvider(readEnv());
-  const provider = choice.kind === "blockfrost" ? new BlockfrostProvider(choice.projectId) : new KoiosProvider(choice.baseUrl);
+  const provider = choice.kind === "blockfrost" ? new BlockfrostProvider(choice.projectId ?? choice.baseUrl) : new KoiosProvider(choice.baseUrl);
   const env: ChainEnv = {
     provider,
     slotConfig: SLOT_CONFIG_NETWORK.preprod,

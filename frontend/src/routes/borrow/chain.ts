@@ -60,7 +60,7 @@ const EXAMPLE = "This is example data, so nothing can be sent. Open the app with
 
 function makeEnv(query: GiltQuery, submit: (txHex: string) => Promise<string>): ChainEnv {
   const choice = chooseProvider(readEnv());
-  const provider = choice.kind === "blockfrost" ? new BlockfrostProvider(choice.projectId) : new KoiosProvider(choice.baseUrl);
+  const provider = choice.kind === "blockfrost" ? new BlockfrostProvider(choice.projectId ?? choice.baseUrl) : new KoiosProvider(choice.baseUrl);
   return { provider, slotConfig: SLOT_CONFIG_NETWORK.preprod, networkId: 0, now: () => query.tipTime(), submit };
 }
 

@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { Route, Routes } from "react-router-dom";
 import type { AppEnv } from "../lib/env";
+import { AppLoader } from "../components/Loader";
 import HomePage from "../routes/home/HomePage";
 
 // Everything under the app layout (providers, shell, Mesh when live) is a lazy
@@ -18,7 +19,7 @@ const Page = ({ title }: { title: string }) => <Empty title={title} />;
 
 export function App({ env }: { env?: AppEnv }) {
   return (
-    <Suspense fallback={<p role="status" className="p-6">Loading.</p>}>
+    <Suspense fallback={<AppLoader label="Loading Gilt" />}>
       <Routes>
         <Route path="/" element={<HomePage />} />
         {DevStage && <Route path="/dev/stage" element={<DevStage />} />}

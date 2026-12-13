@@ -7,6 +7,7 @@ import type { GiltDeployment, GiltQuery } from "gilt-off-chain/browser";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { fixtureQuery, fixtures, type FixtureName } from "../fixtures";
+import { AppLoader } from "../components/Loader";
 import { type AppEnv, chooseProvider, readEnv } from "./env";
 
 export interface GiltContextValue {
@@ -49,10 +50,11 @@ export const loadLiveDefault: LoadLive = async (env) => {
     };
     return p;
   };
-  const fetcher = choice.kind === "blockfrost" ? new mesh.BlockfrostProvider(choice.projectId) : koios(choice.baseUrl);
+  // A URL (not a project id) selects Mesh's custom-endpoint mode, used for the key-adding proxy.
+  const fetcher = choice.kind === "blockfrost" ? new mesh.BlockfrostProvider(choice.projectId ?? choice.baseUrl) : koios(choice.baseUrl);
   const history =
     choice.kind === "blockfrost"
-      ? off.blockfrostHistory({ baseUrl: "https://cardano-preprod.blockfrost.io/api/v0", projectId: choice.projectId })
+      ? off.blockfrostHistory({ baseUrl: choice.baseUrl, ...(choice.projectId ? { projectId: choice.projectId } : {}) })
       : off.koiosHistory({ baseUrl: choice.baseUrl });
   const query = off.createQuery(deployment, { fetcher, network: "preprod", history });
   return { query, deployment };
@@ -88,7 +90,7 @@ export function QueryProvider({ children, env, loadLive = loadLiveDefault }: { c
     return { query: fixtureQuery(fixtures[name]), mode: "fixture", fixtureName: name };
   }, [wantLive, live, forcedName]);
 
-  if (!value) return <p role="status" className="p-6 text-sm">Loading the deployment.</p>;
+  if (!value) return <AppLoader label="Loading the deployment" />;
   return <QueryContext.Provider value={value}>{children}</QueryContext.Provider>;
 }
 

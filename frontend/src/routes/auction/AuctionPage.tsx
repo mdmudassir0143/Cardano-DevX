@@ -15,6 +15,7 @@ import type { Session } from "./chain";
 import { OrderBook } from "./OrderBook";
 import { PhaseHeader } from "./PhaseHeader";
 import { Prospectus } from "./Prospectus";
+import { DetailSkeleton } from "@/components/Loader";
 import { nextDeadline, stageOf } from "./stage";
 
 /** The connected wallet as a transaction session; null until a preprod wallet is connected. */
@@ -56,18 +57,13 @@ export default function AuctionPage() {
   const datum = loan.data?.auction.datum;
 
   if (!datum) {
+    if (!loan.error) return <DetailSkeleton title="Auction" label="Reading the auction from preprod" />;
     return (
       <section>
         <h1 className="text-h2">Auction</h1>
-        {loan.error ? (
-          <p role="alert" className="mt-3 text-body">
-            This auction could not be loaded. Check the loan id in the address, or go back to the Auctions page.
-          </p>
-        ) : (
-          <p role="status" className="mt-3 text-body">
-            Loading the auction.
-          </p>
-        )}
+        <p role="alert" className="mt-3 text-body">
+          This auction could not be loaded. Check the loan id in the address, or go back to the Auctions page.
+        </p>
         <StaleNotice {...(loan.error ? { error: loan.error } : {})} staleSeconds={loan.staleSeconds} hasData={false} />
       </section>
     );

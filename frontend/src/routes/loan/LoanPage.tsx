@@ -20,6 +20,7 @@ import type { LoanCtx } from "./ctx";
 import { HATCH } from "./Hatch";
 import { type LoanStatus, loanModel, STATUS_LABEL } from "./model";
 import { PaidVsDue } from "./PaidVsDue";
+import { DetailSkeleton } from "@/components/Loader";
 import { RepayTab } from "./RepayTab";
 
 /** The connected wallet as a transaction session; null until a preprod wallet is connected. */
@@ -103,18 +104,13 @@ export default function LoanPage() {
   const myCerts = useMemo(() => (certs.data ?? []).filter((c) => c.datum.loanId === loanId), [certs.data, loanId]);
 
   if (!loan.data) {
+    if (!loan.error) return <DetailSkeleton title="Loan" label="Reading the loan from preprod" />;
     return (
       <section>
         <h1 className="text-h2">Loan</h1>
-        {loan.error ? (
-          <p role="alert" className="mt-3 text-body">
-            This loan could not be loaded. Check the loan id in the address, or search for it with the search box.
-          </p>
-        ) : (
-          <p role="status" className="mt-3 text-body">
-            Loading the loan.
-          </p>
-        )}
+        <p role="alert" className="mt-3 text-body">
+          This loan could not be loaded. Check the loan id in the address, or search for it with the search box.
+        </p>
         <StaleNotice {...(loan.error ? { error: loan.error } : {})} staleSeconds={loan.staleSeconds} hasData={false} />
       </section>
     );

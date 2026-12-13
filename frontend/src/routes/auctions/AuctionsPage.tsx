@@ -9,6 +9,7 @@ import { useLive } from "../../lib/query-context";
 import { type Stage, stageOf } from "../auction/stage";
 import { Countdown } from "../home/OpenAuctions";
 import { revealedHistogram } from "../home/model";
+import { LoadingLine, TableSkeleton } from "@/components/Loader";
 import { Sparkline } from "../home/Sparkline";
 
 type Filter = "all" | "bidding" | "reveal" | "cleared" | "closed";
@@ -47,18 +48,6 @@ const pillTone = (s: Stage) => (s === "funding" ? "border-gilt text-ink" : s ===
 
 const GRID = "md:grid-cols-[minmax(0,2.2fr)_minmax(0,1.5fr)_minmax(0,0.8fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,0.9fr)]";
 const head = "text-caption font-normal text-ink";
-
-function Skeleton() {
-  return (
-    <ul aria-hidden="true" className="border-t border-guilloche">
-      {[0, 1, 2, 3, 4].map((i) => (
-        <li key={i} className="flex min-h-[4.5rem] items-center border-b border-guilloche/50">
-          <span className="h-4 w-full max-w-[28rem] animate-pulse rounded-paper bg-ink/10" />
-        </li>
-      ))}
-    </ul>
-  );
-}
 
 export function AuctionRow({ r, now }: { r: Row; now: number }) {
   const d = r.a.auction.datum;
@@ -155,10 +144,8 @@ export default function AuctionsPage() {
             <p className="border-t border-guilloche py-10">The auction list could not be loaded. Nothing here means the provider failed, not that there are no auctions.</p>
           ) : res.data === undefined ? (
             <>
-              <p role="status" className="sr-only">
-                Loading auctions.
-              </p>
-              <Skeleton />
+              <LoadingLine label="Reading auctions from preprod" className="mb-3 text-guilloche-text" size={22} />
+              <TableSkeleton grid={GRID} />
             </>
           ) : shown.length === 0 ? (
             <div className="border-t border-guilloche py-10">

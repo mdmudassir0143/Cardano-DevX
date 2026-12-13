@@ -6,7 +6,7 @@ export function confirmTx(env: AppEnv, doFetch: typeof fetch = (...a) => fetch(.
   return async (txHash) => {
     try {
       if (choice.kind === "blockfrost") {
-        const r = await doFetch(`https://cardano-preprod.blockfrost.io/api/v0/txs/${txHash}`, { headers: { project_id: choice.projectId } });
+        const r = await doFetch(`${choice.baseUrl}/txs/${txHash}`, choice.projectId ? { headers: { project_id: choice.projectId } } : {});
         return r.ok;
       }
       const r = await doFetch(`${choice.baseUrl.replace(/\/+$/, "")}/tx_status`, {
